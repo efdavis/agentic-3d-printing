@@ -15,7 +15,8 @@ Working directory for designing print-ready parts. Each named model lives in its
 ├── nessie/               # Loch Ness monster magnet set (phased-loop project)
 ├── maxs_dagger/          # Max's dagger — colorized 3MF with per-extruder parts
 ├── planner_stencil/      # Planner page stencil (squares + droplets)
-└── roborock/             # Miniature Roborock Q8
+├── roborock/             # Miniature Roborock Q8
+└── bird feeders/         # Chrysler Building bird feeder (NOTE: space in name — quote paths)
 ```
 
 ## Per-project folders
@@ -24,6 +25,14 @@ Each project folder is self-contained: Python build scripts, STL outputs, colori
 
 - **`nessie/`** — Blender-built magnet set (head, two humps, tail). **Read `nessie/README_nessie.md` first** — it has the "fridge = waterline" design concept and the magnet placement spec. The 2026-04-19 autonomous phased-loop run drifted badly and was reverted; see `nessie/FINDINGS_2026-04-19_autonomous_session.md` for what not to repeat. Frozen per-phase snapshots live under `nessie/frozen/`.
 - **`planner_stencil/`** — `planner_stencil.py` builds `stencil.stl` (squares for checkboxes, droplet cutouts). `droplet_analysis.png` and `stencil_topdown.png` are reference images. `planner_stencil_wide.py` builds `stencil_wide.stl` for a 7.8mm-line notebook (1.2× scale: 7.2mm squares, 84mm wide, 9 squares). **Stencil plate thickness preference: 2.0mm** — Eric found 1.0mm too thin (confirmed 2026-05-24).
+- **`bird feeders/`** — Chrysler Building bird feeder from a licensed OBJ (solid facade, hidden 4-start threaded crown cap, integral pegs, open-door drainage). **Read `PORT_REDESIGN.md`, then `HANDOFF.md`, then `PLAN.md` STATUS before touching anything** — the design pivoted twice and the port internals are mid-redesign. Booleans MUST use trimesh+manifold3d (Blender's EXACT solver corrupts these meshes). Folder name contains a space — quote every path.
+
+## Printer
+
+**Bambu Lab P1S — build volume 256 × 256 × 256 mm.** Every part must fit inside that
+envelope in its print orientation; anything longer gets split into segments that
+join (spigot/socket, dovetail, screw boss). Default nozzle 0.4mm. Print-fit checks
+in build scripts should assert against 256, not a guessed bed size.
 
 ## Conventions
 

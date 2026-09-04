@@ -15,3 +15,13 @@ __pycache__/
 # Unpublished local projects (kept local, not for the public repo)
 maxs_dagger/
 roborock/
+
+# bird feeders/: licensed source model, personal photos, and heavy derived
+# meshes stay local — only Eric's own scripts and docs are published
+bird feeders/*.obj
+bird feeders/*.mtl
+bird feeders/*.stl
+bird feeders/*.HEIC
+bird feeders/refs/
+bird feeders/renders/
+bird feeders/frozen/
