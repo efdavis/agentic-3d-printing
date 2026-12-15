@@ -1,0 +1,26 @@
+# Mini Cuisinart Custom 14 food processor
+
+50 mm tall display model of the Cuisinart Custom 14-cup (DFP-14BCNY), two filaments.
+Proportions were measured off a front-view product photo (1 px = 0.0613 mm).
+
+| Part  | Filament (slot)          | Notes |
+|-------|--------------------------|-------|
+| base  | black PLA (2)            | ON / OFF-PULSE paddles, raised "brushed steel" band, bowl seat, drive spigot with 2 bayonet pins |
+| blade | black PLA (2)            | S-blade + tall hub, slides onto the bowl's center post |
+| bowl  | translucent gray TPU (1) | handle, center post, bayonet socket underneath |
+| lid   | translucent gray TPU (1) | lid + wide feed tube with pusher detail, press-fits into the bowl rim |
+
+Assembly: drop the blade onto the bowl post, press the lid in, set the bowl in
+the base seat with the handle pointing straight back, push down and twist about
+60 deg clockwise (seen from above) until the handle sits at the back-right.
+
+Every part prints upright as modelled, no supports (45 deg chamfers / short bridges).
+Fits use 0.25 mm radial clearance; tune `CLR` if the twist is too tight or loose.
+
+Files: `build_food_processor.py` -> `base/bowl/blade/lid.stl`, `food_processor.3mf`
+(per-object AMS slots via `../multipart.py`), `assembled.stl` (preview only), `preview.png`.
+
+`multipart.py` imports `maxs_dagger/multi_object_3mf.py`, which is not in the public repo;
+build the 3MF from the local checkout that still has `maxs_dagger/`.
+The 3MF's bundled settings are the P1S template; switch the printer to the X2D and
+set slot 1's filament type to TPU in Bambu Studio.

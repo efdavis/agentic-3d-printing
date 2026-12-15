@@ -1,0 +1,257 @@
+"""Mini Cuisinart Custom 14-cup food processor (DFP-14BCNY), ~50 mm tall.
+
+Four parts, two filaments:
+  base   black PLA   motor base, ON / OFF-PULSE paddles, brushed-steel band,
+                     bowl seat recess, center drive spigot with 2 bayonet pins
+  blade  black PLA   S-blade with tall hub; slides onto the bowl's center post
+  bowl   gray TPU    translucent work bowl with handle and center post; bayonet
+                     socket underneath twists onto the base (60 deg turn)
+  lid    gray TPU    lid + wide feed tube; press-fits into the bowl rim
+
+Proportions are measured off Eric's front-view product photo (815 px tall ->
+50 mm, so 1 px = 0.0613 mm).
+
+Frame: X right, Y toward the back (front face at -Y), Z up. Every part is
+modelled in its print orientation (upright, flat bottom on the bed) and needs
+no supports: overhangs are chamfered at 45 deg or are short bridges.
+
+Run:  python food_processor/build_food_processor.py
+Out:  food_processor/{base,blade,bowl,lid}.stl, food_processor.3mf (2 slots),
+      assembled.stl (preview only)
+"""
+from __future__ import annotations
+
+import math
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import trimesh
+from manifold3d import CrossSection, Manifold
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+SEG = 96          # circular resolution
+CLR = 0.25        # radial clearance for sliding / twisting fits
+
+# ---------------------------------------------------------------- base ------
+BASE_W, BASE_D, BASE_H = 25.7, 27.0, 18.4
+BASE_R = 2.0                      # vertical corner radius
+SEAT_DEPTH = 1.8                  # bowl bottom sits this deep in the base
+BTN_RECESS = 1.2                  # paddle area set back from front face
+BTN_ZONE_TOP = 4.9
+BAND_Z = (5.3, 14.5)              # brushed-steel band, proud by BAND_PROUD
+BAND_PROUD = 0.35
+
+# --------------------------------------------------------------- bowl -------
+BOWL_R, BOWL_WALL, BOWL_FLOOR, BOWL_H = 11.35, 1.0, 1.2, 19.3
+BOWL_IR = BOWL_R - BOWL_WALL
+LIP_R = 11.65
+HUB_R, HUB_TOP = 3.6, 5.5         # solid TPU hub that holds the socket
+POST_R, POST_TOP = 1.6, 16.5
+
+# bayonet (base spigot = male, bowl socket = female)
+SPIG_R, SPIG_H = 1.8, 2.2
+PIN_OUT, PIN_W, PIN_Z = 2.6, 1.0, (1.2, 2.0)   # z measured from seat floor
+SOCK_R, SOCK_D = SPIG_R + CLR, 2.5
+SLOT_R, SLOT_W, SLOT_TOP = PIN_OUT + 0.3, PIN_W + 0.4, 2.25
+LOCK_DEG = 60.0
+HANDLE_DEG = 105.0                # bowl-frame angle; ends at back-right once locked
+
+# ---------------------------------------------------------------- lid -------
+PLUG_R, PLUG_H = BOWL_IR - 0.2, 1.5
+LID_TOP = 3.6
+TUBE_L, TUBE_W, TUBE_H = 14.7, 8.0, 11.5
+TUBE_Y = 1.0
+FLANGE_GROW, FLANGE_T = 0.55, 0.5
+
+
+# ------------------------------------------------------------- helpers ------
+def revolve(pts, seg=SEG):
+    return Manifold.revolve(CrossSection([pts]), seg)
+
+
+def cyl(r, z0, z1, seg=SEG, r1=None):
+    return Manifold.cylinder(z1 - z0, r, r if r1 is None else r1, seg).translate((0, 0, z0))
+
+
+def box(x0, x1, y0, y1, z0, z1):
+    return Manifold.cube((x1 - x0, y1 - y0, z1 - z0)).translate((x0, y0, z0))
+
+
+def rounded_rect(w, d, r):
+    return CrossSection.square((w - 2 * r, d - 2 * r), center=True).offset(
+        r, quality=SEG)
+
+
+def stadium(l, w):
+    return rounded_rect(l, w, w / 2 - 1e-3)
+
+
+def prism_yz(pts, x0, x1):
+    """Extrude a polygon given in (y, z) along X from x0 to x1."""
+    m = Manifold.extrude(CrossSection([pts]), x1 - x0)          # poly in XY, along Z
+    # map (x,y,z)->(z,x,y): poly-x -> world Y, poly-y -> world Z, extrude -> X
+    return m.transform(np.array([[0, 0, 1, x0], [1, 0, 0, 0], [0, 1, 0, 0]], float))
+
+
+def prism_uz(pts, half_w, deg):
+    """Polygon in (radial u, z), thickness 2*half_w tangentially, rotated to deg."""
+    m = Manifold.extrude(CrossSection([pts]), 2 * half_w).translate((0, 0, -half_w))
+    m = m.transform(np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 0]], float))
+    return m.rotate((0, 0, deg))
+
+
+def sector(r, z0, z1, a0, a1, steps=24):
+    pts = [(0.0, 0.0)] + [(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)))
+                          for a in np.linspace(a0, a1, steps)]
+    return Manifold.extrude(CrossSection([pts]), z1 - z0).translate((0, 0, z0))
+
+
+def to_trimesh(m: Manifold) -> trimesh.Trimesh:
+    mesh = m.to_mesh()
+    return trimesh.Trimesh(np.asarray(mesh.vert_properties)[:, :3],
+                           np.asarray(mesh.tri_verts), process=True)
+
+
+# ----------------------------------------------------------------- parts ----
+def make_base() -> Manifold:
+    body = Manifold.extrude(rounded_rect(BASE_W, BASE_D, BASE_R), BASE_H)
+    # brushed-steel band wrapping all four sides
+    band = Manifold.extrude(rounded_rect(BASE_W + 2 * BAND_PROUD, BASE_D + 2 * BAND_PROUD,
+                                         BASE_R + BAND_PROUD), BAND_Z[1] - BAND_Z[0])
+    body = body + band.translate((0, 0, BAND_Z[0]))
+    # set-back paddle zone at the bottom front, 45-deg chamfer into the band
+    yf = -BASE_D / 2
+    cut = prism_yz([(yf - 2, -1), (yf + BTN_RECESS, -1),
+                    (yf + BTN_RECESS, BTN_ZONE_TOP - BTN_RECESS),
+                    (yf, BTN_ZONE_TOP), (yf - 2, BTN_ZONE_TOP)],
+                   -BASE_W / 2 + 1.6, BASE_W / 2 - 1.6)
+    body = body - cut
+    # ON / OFF-PULSE paddles
+    for x0, x1 in ((-9.6, -0.3), (0.3, 9.6)):
+        body = body + box(x0, x1, yf + 0.4, yf + BTN_RECESS + 0.05, 2.3, 4.4)
+        body = body - box(x0 + 0.6, x1 - 0.6, yf + 0.25, yf + 0.55, 3.6, 3.9)  # finger groove
+    # bowl seat
+    seat_z = BASE_H - SEAT_DEPTH
+    body = body - cyl(BOWL_R + 0.3, seat_z, BASE_H + 1)
+    # drive spigot + bayonet pins
+    body = body + cyl(SPIG_R, seat_z - 0.01, seat_z + SPIG_H - 0.3) \
+                + cyl(SPIG_R, seat_z + SPIG_H - 0.3, seat_z + SPIG_H, r1=SPIG_R - 0.3)
+    for ang in (0, 180):
+        pin = box(SPIG_R - 0.3, PIN_OUT, -PIN_W / 2, PIN_W / 2, seat_z + PIN_Z[0], seat_z + PIN_Z[1])
+        body = body + pin.rotate((0, 0, ang))
+    return body
+
+
+def make_bowl() -> Manifold:
+    shell = revolve([(0, 0), (BOWL_R, 0), (BOWL_R, 18.0), (LIP_R, 18.3), (LIP_R, BOWL_H),
+                     (BOWL_IR, BOWL_H), (BOWL_IR, BOWL_FLOOR), (0, BOWL_FLOOR)])
+    hub = revolve([(0, 0), (HUB_R, 0), (HUB_R, HUB_TOP), (POST_R, HUB_TOP + HUB_R - POST_R),
+                   (POST_R, POST_TOP - 0.4), (POST_R - 0.4, POST_TOP), (0, POST_TOP)])
+    bowl = shell + hub
+    # bayonet socket: bore with 45-deg pointed ceiling, two entry slots, 60-deg lock channel
+    sock = revolve([(0, -1), (SOCK_R, -1), (SOCK_R, SOCK_D), (0, SOCK_D + SOCK_R)])
+    for ang in (0, 180):
+        sock = sock + box(0, SLOT_R, -SLOT_W / 2, SLOT_W / 2, -1, SLOT_TOP).rotate((0, 0, ang))
+        sock = sock + sector(SLOT_R, PIN_Z[0] - 0.2, SLOT_TOP, ang - 12, ang + LOCK_DEG + 12)
+    bowl = bowl - sock
+    # handle (lower strut rises at 45 deg so it prints without support)
+    handle = prism_uz([(BOWL_R - 0.35, 3.0), (15.0, 7.0), (15.0, 17.5), (BOWL_R - 0.35, 17.5),
+                       (BOWL_R - 0.35, 16.0), (13.5, 16.0), (13.5, 7.6), (BOWL_R - 0.35, 5.1)],
+                      1.25, HANDLE_DEG)
+    return bowl + handle
+
+
+def make_blade() -> Manifold:
+    z_floor = BOWL_FLOOR
+    lo = HUB_TOP - z_floor            # where bore steps in (blade frame)
+    shaft_top = 13.5
+    outer = revolve([(0, 0), (4.4, 0), (4.4, lo), (2.6, lo + 1.8), (2.6, shaft_top - 0.3),
+                     (2.3, shaft_top), (0, shaft_top)])
+    bore = revolve([(0, -1), (HUB_R + CLR, -1), (HUB_R + CLR, lo),
+                    (POST_R + CLR, lo + HUB_R - POST_R), (POST_R + CLR, shaft_top + 1),
+                    (0, shaft_top + 1)])
+    # two swept S-blade arms, 0.8 mm thick, lying on the bowl floor
+    arms = None
+    for base_ang in (0.0, math.pi):
+        rs = np.linspace(3.8, 9.6, 14)
+        lead, trail = [], []
+        for r in rs:
+            th = base_ang + 0.09 * (r - 3.8)
+            w = 2.2 - 1.0 * (r - 3.8) / (9.6 - 3.8)
+            c, s = math.cos(th), math.sin(th)
+            nx, ny = -s, c
+            lead.append((r * c + nx * w / 2, r * s + ny * w / 2))
+            trail.append((r * c - nx * w / 2, r * s - ny * w / 2))
+        poly = trail + lead[::-1]   # counter-clockwise
+        arm = Manifold.extrude(CrossSection([poly]), 0.8)
+        arms = arm if arms is None else arms + arm
+    return (outer + arms) - bore
+
+
+def make_lid() -> Manifold:
+    lid = revolve([(0, 0), (PLUG_R, 0), (PLUG_R, PLUG_H), (BOWL_IR, PLUG_H),
+                   (LIP_R, PLUG_H + (LIP_R - BOWL_IR)), (LIP_R, LID_TOP - 0.4),
+                   (LIP_R - 0.4, LID_TOP), (0, LID_TOP)])
+    tube = Manifold.extrude(stadium(TUBE_L, TUBE_W), TUBE_H).translate((0, TUBE_Y, LID_TOP - 0.01))
+    ztop = LID_TOP + TUBE_H
+    fl = stadium(TUBE_L + 2 * FLANGE_GROW, TUBE_W + 2 * FLANGE_GROW)
+    flange = Manifold.extrude(stadium(TUBE_L, TUBE_W), FLANGE_GROW,
+                              scale_top=((TUBE_L + 2 * FLANGE_GROW) / TUBE_L,
+                                         (TUBE_W + 2 * FLANGE_GROW) / TUBE_W))
+    flange = flange.translate((0, TUBE_Y, ztop - FLANGE_GROW)) + \
+        Manifold.extrude(fl, FLANGE_T).translate((0, TUBE_Y, ztop))
+    lid = lid + tube + flange
+    ztop += FLANGE_T
+    # large pusher outline + small pusher tube on top
+    lid = lid - Manifold.extrude(stadium(TUBE_L - 2.2, TUBE_W - 2.2), 1).translate((0, TUBE_Y, ztop - 0.4))
+    lid = lid - cyl(1.5, ztop - 2.5, ztop + 1).translate((3.0, TUBE_Y, 0))
+    return lid
+
+
+# ------------------------------------------------------------------ build ----
+def main():
+    parts = {"base": make_base(), "bowl": make_bowl(), "blade": make_blade(), "lid": make_lid()}
+    meshes = {}
+    for name, m in parts.items():
+        tm = to_trimesh(m)
+        assert tm.is_watertight, name
+        assert tm.is_winding_consistent, name
+        ext = tm.bounds[1] - tm.bounds[0]
+        assert (ext < 256).all(), name
+        print(f"{name:6s} {ext.round(2)} mm  vol {tm.volume:7.1f} mm3  "
+              f"bodies {len(m.decompose())}")
+        tm.export(HERE / f"{name}.stl")
+        meshes[name] = tm
+
+    # assembled preview (bowl locked = rotated -LOCK_DEG)
+    seat_z = BASE_H - SEAT_DEPTH
+    asm = {
+        "base": parts["base"],
+        "bowl": parts["bowl"].rotate((0, 0, -LOCK_DEG)).translate((0, 0, seat_z)),
+        "blade": parts["blade"].translate((0, 0, seat_z + BOWL_FLOOR)),
+        "lid": parts["lid"].translate((0, 0, seat_z + BOWL_H - PLUG_H)),
+    }
+    whole = trimesh.util.concatenate([to_trimesh(m) for m in asm.values()])
+    whole.export(HERE / "assembled.stl")
+    print("assembled height", round(whole.bounds[1][2], 2), "mm")
+    for k, m in asm.items():
+        to_trimesh(m).export(Path(tempfile.gettempdir()) / f"fp_asm_{k}.stl")  # for renders
+
+    # 3MF: slot 1 = translucent gray TPU, slot 2 = black PLA; parts spread on the plate
+    from multipart import ColoredModel
+    layout = {"base": (-20, -20), "blade": (20, -20), "bowl": (-20, 20), "lid": (20, 20)}
+    cm = ColoredModel(palette=["#9EA3A8", "#0A0A0A"])
+    for name, (dx, dy) in layout.items():
+        tm = meshes[name].copy()
+        tm.apply_translation((dx, dy, 0))
+        cm.add(name, tm, slot=1 if name in ("bowl", "lid") else 2)
+    cm.write(HERE / "food_processor.3mf")
+    print("wrote food_processor.3mf")
+
+
+if __name__ == "__main__":
+    main()
