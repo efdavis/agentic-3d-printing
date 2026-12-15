@@ -1,9 +1,9 @@
 """Mini Cuisinart Custom 14-cup food processor (DFP-14BCNY), ~50 mm tall.
 
 Four parts, two filaments:
-  base   black PLA   motor base, ON / OFF-PULSE paddles, brushed-steel band,
+  base   black PETG   motor base, ON / OFF-PULSE paddles, brushed-steel band,
                      bowl seat recess, center drive spigot with 2 bayonet pins
-  blade  black PLA   S-blade with tall hub; slides onto the bowl's center post
+  blade  black PETG   S-blade with tall hub; slides onto the bowl's center post
   bowl   gray TPU    translucent work bowl with handle and center post; bayonet
                      socket underneath twists onto the base (60 deg turn)
   lid    gray TPU    lid + wide feed tube; press-fits into the bowl rim
@@ -16,7 +16,7 @@ modelled in its print orientation (upright, flat bottom on the bed) and needs
 no supports: overhangs are chamfered at 45 deg or are short bridges.
 
 Run:  python food_processor/build_food_processor.py
-Out:  food_processor/{base,blade,bowl,lid}.stl, food_processor.3mf (2 slots),
+Out:  food_processor/{base,blade,bowl,lid}.stl, food_processor_petg.3mf + food_processor_tpu.3mf,
       assembled.stl (preview only)
 """
 from __future__ import annotations
@@ -299,16 +299,21 @@ def main():
     for k, m in asm.items():
         to_trimesh(m).export(Path(tempfile.gettempdir()) / f"fp_asm_{k}.stl")  # for renders
 
-    # 3MF: slot 1 = translucent gray TPU, slot 2 = black PLA; parts spread on the plate
+    # Every part is a single material, so each filament gets its own plate/3MF:
+    # no tool changes, no TPU/PETG purge waste, each plate at its own bed temp.
     from multipart import ColoredModel
-    layout = {"base": (-20, -20), "blade": (20, -20), "bowl": (-20, 20), "lid": (20, 20)}
-    cm = ColoredModel(palette=["#9EA3A8", "#0A0A0A"])
-    for name, (dx, dy) in layout.items():
-        tm = meshes[name].copy()
-        tm.apply_translation((dx, dy, 0))
-        cm.add(name, tm, slot=1 if name in ("bowl", "lid") else 2)
-    cm.write(HERE / "food_processor.3mf")
-    print("wrote food_processor.3mf")
+    plates = {
+        "food_processor_petg.3mf": (["#0A0A0A"], {"base": (-16, 0), "blade": (16, 0)}),
+        "food_processor_tpu.3mf": (["#9EA3A8"], {"bowl": (-16, 0), "lid": (16, 0)}),
+    }
+    for fname, (palette, layout) in plates.items():
+        cm = ColoredModel(palette=palette)
+        for name, (dx, dy) in layout.items():
+            tm = meshes[name].copy()
+            tm.apply_translation((dx, dy, 0))
+            cm.add(name, tm, slot=1)
+        cm.write(HERE / fname)
+    print("wrote", ", ".join(plates))
 
 
 if __name__ == "__main__":
