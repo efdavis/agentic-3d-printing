@@ -13,9 +13,8 @@ Working directory for designing print-ready parts. Each named model lives in its
 ├── references/           # Reusable CAD patterns / snippets
 │
 ├── nessie/               # Loch Ness monster magnet set (phased-loop project)
-├── maxs_dagger/          # Max's dagger — colorized 3MF with per-extruder parts
 ├── planner_stencil/      # Planner page stencil (squares + droplets)
-├── roborock/             # Miniature Roborock Q8
+├── windowsill_planter/   # Reeded zinnia trough planter + catch tray (build123d loft example)
 └── bird feeders/         # Chrysler Building bird feeder (NOTE: space in name — quote paths)
 ```
 
@@ -24,7 +23,8 @@ Working directory for designing print-ready parts. Each named model lives in its
 Each project folder is self-contained: Python build scripts, STL outputs, colorized 3MFs, reference/blueprint images, and any handoff notes all live together. New projects get their own folder — don't leave build artifacts loose at the root.
 
 - **`nessie/`** — Blender-built magnet set (head, two humps, tail). **Read `nessie/README_nessie.md` first** — it has the "fridge = waterline" design concept and the magnet placement spec. The 2026-04-19 autonomous phased-loop run drifted badly and was reverted; see `nessie/FINDINGS_2026-04-19_autonomous_session.md` for what not to repeat. Frozen per-phase snapshots live under `nessie/frozen/`.
-- **`planner_stencil/`** — `planner_stencil.py` builds `stencil.stl` (squares for checkboxes, droplet cutouts). `droplet_analysis.png` and `stencil_topdown.png` are reference images. `planner_stencil_wide.py` builds `stencil_wide.stl` for a 7.8mm-line notebook (1.2× scale: 7.2mm squares, 84mm wide, 9 squares). **Stencil plate thickness preference: 2.0mm** — Eric found 1.0mm too thin (confirmed 2026-05-24).
+- **`planner_stencil/`** — `planner_stencil.py` builds `stencil.stl` (squares for checkboxes, droplet cutouts). `droplet_analysis.png` and `stencil_topdown.png` are reference images. A wide variant for 7.8mm-line notebooks (1.2× scale: 7.2mm squares, 84mm wide, 9 squares) was made once, but its script (`planner_stencil_wide.py`) was never committed; rebuild it from `planner_stencil.py` with those numbers if needed. **Stencil plate thickness preference: 2.0mm** — Eric found 1.0mm too thin (confirmed 2026-05-24).
+- **`windowsill_planter/`** — `build_planter.py` builds `zinnia_planter.stl` and `zinnia_tray.stl`: a 190×100×130mm trough whose window side stays vertical, with raised reeds baked into the lofted profile so they follow the wall taper, 3mm walls, and drainage holes. `style_variants.py` exports `variant_<style>.stl` for the plain/grooves/ribs/reeds/faceted comparison shown in `style_sheet.png`.
 - **`bird feeders/`** — Chrysler Building bird feeder from a licensed OBJ (solid facade, hidden 4-start threaded crown cap, integral pegs, open-door drainage). **Read `PORT_REDESIGN.md`, then `HANDOFF.md`, then `PLAN.md` STATUS before touching anything** — the design pivoted twice and the port internals are mid-redesign. Booleans MUST use trimesh+manifold3d (Blender's EXACT solver corrupts these meshes). Folder name contains a space — quote every path.
 
 ## Printer
