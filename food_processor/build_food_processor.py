@@ -34,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 SEG = 96          # circular resolution
-CLR = 0.25        # radial clearance for sliding / twisting fits
+CLR = 0.3         # radial clearance for sliding / twisting fits (TPU prints a bit fat)
 
 # ---------------------------------------------------------------- base ------
 BASE_W, BASE_D, BASE_H = 25.7, 27.0, 18.4
@@ -44,6 +44,8 @@ BTN_RECESS = 1.2                  # paddle area set back from front face
 BTN_ZONE_TOP = 4.9
 BAND_Z = (5.3, 14.5)              # brushed-steel band, proud by BAND_PROUD
 BAND_PROUD = 0.35
+LOGO_SIZE, LOGO_Z = 2.3, 9.4     # font size (mm) and baseline height of the raised logo
+LOGO_RAISE = 0.35
 
 # --------------------------------------------------------------- bowl -------
 BOWL_R, BOWL_WALL, BOWL_FLOOR, BOWL_H = 11.35, 1.0, 1.2, 19.3
@@ -53,10 +55,10 @@ HUB_R, HUB_TOP = 3.6, 5.5         # solid TPU hub that holds the socket
 POST_R, POST_TOP = 1.6, 16.5
 
 # bayonet (base spigot = male, bowl socket = female)
-SPIG_R, SPIG_H = 1.8, 2.2
-PIN_OUT, PIN_W, PIN_Z = 2.6, 1.0, (1.2, 2.0)   # z measured from seat floor
-SOCK_R, SOCK_D = SPIG_R + CLR, 2.5
-SLOT_R, SLOT_W, SLOT_TOP = PIN_OUT + 0.3, PIN_W + 0.4, 2.25
+SPIG_R, SPIG_H = 1.8, 2.6
+PIN_OUT, PIN_W, PIN_Z = 2.6, 1.0, (1.6, 2.4)   # z measured from seat floor
+SOCK_R, SOCK_D = SPIG_R + CLR, 2.9
+SLOT_R, SLOT_W, SLOT_TOP = PIN_OUT + 0.3, PIN_W + 0.4, 2.65
 LOCK_DEG = 60.0
 HANDLE_DEG = 105.0                # bowl-frame angle; ends at back-right once locked
 
@@ -90,8 +92,15 @@ def stadium(l, w):
     return rounded_rect(l, w, w / 2 - 1e-3)
 
 
+def ccw(pts):
+    """Return the polygon counter-clockwise (manifold drops clockwise outlines)."""
+    a = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]))
+    return pts if a > 0 else pts[::-1]
+
+
 def prism_yz(pts, x0, x1):
     """Extrude a polygon given in (y, z) along X from x0 to x1."""
+    pts = ccw(pts)
     m = Manifold.extrude(CrossSection([pts]), x1 - x0)          # poly in XY, along Z
     # map (x,y,z)->(z,x,y): poly-x -> world Y, poly-y -> world Z, extrude -> X
     return m.transform(np.array([[0, 0, 1, x0], [1, 0, 0, 0], [0, 1, 0, 0]], float))
@@ -99,6 +108,7 @@ def prism_yz(pts, x0, x1):
 
 def prism_uz(pts, half_w, deg):
     """Polygon in (radial u, z), thickness 2*half_w tangentially, rotated to deg."""
+    pts = ccw(pts)
     m = Manifold.extrude(CrossSection([pts]), 2 * half_w).translate((0, 0, -half_w))
     m = m.transform(np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 0]], float))
     return m.rotate((0, 0, deg))
@@ -108,6 +118,31 @@ def sector(r, z0, z1, a0, a1, steps=24):
     pts = [(0.0, 0.0)] + [(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)))
                           for a in np.linspace(a0, a1, steps)]
     return Manifold.extrude(CrossSection([pts]), z1 - z0).translate((0, 0, z0))
+
+
+def logo(text, size, y_face, z_base):
+    """Raised bold text on a front (-Y facing) face, centred on X."""
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.textpath import TextPath
+    tp = TextPath((0, 0), text, size=size, prop=FontProperties(family="DejaVu Sans", weight="bold"))
+    from shapely.geometry import Polygon
+    from shapely.geometry.polygon import orient
+    shape = Polygon()
+    for ring in tp.to_polygons():          # glyph outlines + counters: even-odd fill
+        if len(ring) >= 3:
+            shape = shape.symmetric_difference(Polygon(ring).buffer(0))
+    contours = []
+    for poly in getattr(shape, "geoms", [shape]):
+        poly = orient(poly, 1.0)           # exterior CCW, holes CW
+        contours.append(list(poly.exterior.coords)[:-1])
+        contours += [list(h.coords)[:-1] for h in poly.interiors]
+    xs = CrossSection(contours)
+    (x0, y0), (x1, y1) = xs.bounds()[:2], xs.bounds()[2:]
+    xs = xs.translate((-(x0 + x1) / 2, 0))
+    m = Manifold.extrude(xs, LOGO_RAISE + 0.1)           # text in XY, raised along +Z
+    # map text-x -> X, text-y -> Z, extrude -> -Y (out of the face)
+    m = m.transform(np.array([[1, 0, 0, 0], [0, 0, -1, y_face + 0.1], [0, 1, 0, z_base]], float))
+    return m
 
 
 def to_trimesh(m: Manifold) -> trimesh.Trimesh:
@@ -120,9 +155,22 @@ def to_trimesh(m: Manifold) -> trimesh.Trimesh:
 def make_base() -> Manifold:
     body = Manifold.extrude(rounded_rect(BASE_W, BASE_D, BASE_R), BASE_H)
     # brushed-steel band wrapping all four sides
-    band = Manifold.extrude(rounded_rect(BASE_W + 2 * BAND_PROUD, BASE_D + 2 * BAND_PROUD,
-                                         BASE_R + BAND_PROUD), BAND_Z[1] - BAND_Z[0])
-    body = body + band.translate((0, 0, BAND_Z[0]))
+    band_xs = rounded_rect(BASE_W + 2 * BAND_PROUD, BASE_D + 2 * BAND_PROUD, BASE_R + BAND_PROUD)
+    band = Manifold.extrude(band_xs, BAND_Z[1] - BAND_Z[0] - BAND_PROUD).translate(
+        (0, 0, BAND_Z[0] + BAND_PROUD))
+    band = band + Manifold.extrude(rounded_rect(BASE_W, BASE_D, BASE_R), BAND_PROUD,
+                                   scale_top=((BASE_W + 2 * BAND_PROUD) / BASE_W,
+                                              (BASE_D + 2 * BAND_PROUD) / BASE_D)
+                                   ).translate((0, 0, BAND_Z[0]))
+    body = body + band
+    # softened top edge: 0.6 mm 45-deg chamfer all round
+    ch = 0.6
+    top_cut = Manifold.extrude(rounded_rect(BASE_W + 4, BASE_D + 4, BASE_R), ch + 1) - \
+        Manifold.extrude(rounded_rect(BASE_W, BASE_D, BASE_R), ch,
+                         scale_top=((BASE_W - 2 * ch) / BASE_W, (BASE_D - 2 * ch) / BASE_D))
+    body = body - top_cut.translate((0, 0, BASE_H - ch))
+    # raised logo on the front of the steel band
+    body = body + logo("Cuisinart", LOGO_SIZE, -BASE_D / 2 - BAND_PROUD, LOGO_Z)
     # set-back paddle zone at the bottom front, 45-deg chamfer into the band
     yf = -BASE_D / 2
     cut = prism_yz([(yf - 2, -1), (yf + BTN_RECESS, -1),
@@ -132,8 +180,11 @@ def make_base() -> Manifold:
     body = body - cut
     # ON / OFF-PULSE paddles
     for x0, x1 in ((-9.6, -0.3), (0.3, 9.6)):
-        body = body + box(x0, x1, yf + 0.4, yf + BTN_RECESS + 0.05, 2.3, 4.4)
-        body = body - box(x0 + 0.6, x1 - 0.6, yf + 0.25, yf + 0.55, 3.6, 3.9)  # finger groove
+        y_out = yf + 0.4
+        body = body + prism_yz([(y_out, 2.3 + 0.8), (yf + BTN_RECESS + 0.05, 2.3),
+                                (yf + BTN_RECESS + 0.05, 4.4), (y_out, 4.4)], x0, x1)
+        body = body - prism_yz([(y_out - 0.1, 3.55), (y_out + 0.25, 3.75), (y_out - 0.1, 3.95)],
+                               x0 + 0.6, x1 - 0.6)   # V finger groove
     # bowl seat
     seat_z = BASE_H - SEAT_DEPTH
     body = body - cyl(BOWL_R + 0.3, seat_z, BASE_H + 1)
@@ -141,7 +192,9 @@ def make_base() -> Manifold:
     body = body + cyl(SPIG_R, seat_z - 0.01, seat_z + SPIG_H - 0.3) \
                 + cyl(SPIG_R, seat_z + SPIG_H - 0.3, seat_z + SPIG_H, r1=SPIG_R - 0.3)
     for ang in (0, 180):
-        pin = box(SPIG_R - 0.3, PIN_OUT, -PIN_W / 2, PIN_W / 2, seat_z + PIN_Z[0], seat_z + PIN_Z[1])
+        pin = prism_uz([(SPIG_R - 0.3, seat_z + PIN_Z[0] - (PIN_OUT - SPIG_R)),
+                        (PIN_OUT, seat_z + PIN_Z[0]), (PIN_OUT, seat_z + PIN_Z[1]),
+                        (SPIG_R - 0.3, seat_z + PIN_Z[1])], PIN_W / 2, 0)
         body = body + pin.rotate((0, 0, ang))
     return body
 
@@ -156,7 +209,7 @@ def make_bowl() -> Manifold:
     sock = revolve([(0, -1), (SOCK_R, -1), (SOCK_R, SOCK_D), (0, SOCK_D + SOCK_R)])
     for ang in (0, 180):
         sock = sock + box(0, SLOT_R, -SLOT_W / 2, SLOT_W / 2, -1, SLOT_TOP).rotate((0, 0, ang))
-        sock = sock + sector(SLOT_R, PIN_Z[0] - 0.2, SLOT_TOP, ang - 12, ang + LOCK_DEG + 12)
+        sock = sock + sector(SLOT_R, PIN_Z[0] - (PIN_OUT - SOCK_R) - 0.15, SLOT_TOP, ang - 16, ang + LOCK_DEG + 16)
     bowl = bowl - sock
     # handle (lower strut rises at 45 deg so it prints without support)
     handle = prism_uz([(BOWL_R - 0.35, 3.0), (15.0, 7.0), (15.0, 17.5), (BOWL_R - 0.35, 17.5),
@@ -205,6 +258,11 @@ def make_lid() -> Manifold:
     flange = flange.translate((0, TUBE_Y, ztop - FLANGE_GROW)) + \
         Manifold.extrude(fl, FLANGE_T).translate((0, TUBE_Y, ztop))
     lid = lid + tube + flange
+    # latch housing at the front edge (sits on the lid, overhangs the rim on a 45-deg chamfer)
+    latch = prism_yz([(-LIP_R + 2.4, LID_TOP - 0.01), (-LIP_R + 0.1, LID_TOP - 0.01),
+                      (-LIP_R - 0.5, LID_TOP + 0.6), (-LIP_R - 0.5, LID_TOP + 1.3),
+                      (-LIP_R + 2.4, LID_TOP + 1.3)], -4.5, 4.5)
+    lid = lid + latch
     ztop += FLANGE_T
     # large pusher outline + small pusher tube on top
     lid = lid - Manifold.extrude(stadium(TUBE_L - 2.2, TUBE_W - 2.2), 1).translate((0, TUBE_Y, ztop - 0.4))
