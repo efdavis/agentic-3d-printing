@@ -75,7 +75,7 @@ Each folder is self-contained — build script(s), STL/3MF outputs, reference im
 | Folder | What it demonstrates |
 |---|---|
 | `windowsill_planter/` | A flared, **reeded** trough planter built by lofting a 2D profile with rounded columns baked in so they follow the wall taper. Includes drainage holes, a catch tray, and a style-variant comparison (plain / grooves / ribs / reeds / faceted). Good first read for the `build123d` loft technique. |
-| `planner_stencil/` | Flat functional parts — checkbox squares + droplet cutouts, with a wide variant. Shows text/cutout patterns and the 2.0mm plate-thickness lesson. |
+| `planner_stencil/` | Flat functional parts — checkbox squares + droplet cutouts. Shows text/cutout patterns and the 2.0mm plate-thickness lesson. |
 | `nessie/` | A Blender-built magnet set assembled from AI-generated (Rodin) mesh pieces, with a phased-loop build process. Also documents a failed autonomous run — see `FINDINGS_*.md` for what *not* to repeat. |
 
 ---
