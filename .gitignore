@@ -25,3 +25,7 @@ bird feeders/*.HEIC
 bird feeders/refs/
 bird feeders/renders/
 bird feeders/frozen/
+bird feeders/*.3mf
+bird feeders/*.zip
+bird feeders/*.pdf
+bird feeders/*.png

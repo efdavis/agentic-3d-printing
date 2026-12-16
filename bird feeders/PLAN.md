@@ -2,6 +2,259 @@
 
 ## STATUS (evergreen — read this first if resuming in a new session)
 
+> **2026-12-15 (session 4): LEVEL 7 BUILT — BIGGER SEED MOUTHS + NEW HANGING
+> LUGS — AWAITING USER GATE.** Field report: a printed feeder (the OLDER narrow
+> body with the 2026-09-04 tabs, not level 6) split/broke while hanging from a
+> cord; pieces lost. Likely weak point: the old tabs (O2.6 vertical hole, ~0.85mm
+> wall, 3mm under the seam). `phase_port_scoop_L7.py` (from level 6): each baffle
+> edge now sits at lip + tan(25 deg) x run (seed pile fed at the baffle slopes down
+> outward at repose, 30-38 for sunflower, and stops short of the lip) instead of
+> lip - 0.75. Protrusion per level L1 9.0 / L2 6.0 / L3 7.0. Mouths 12.5 / 8.8 /
+> 10.0mm tall (were ~4.3). Roof raised to cover the open tunnel up to the
+> inward-moved baffle; sweep crown grown to match; L1 roof trimmed at the tier-2
+> wall plane (poked onto the tier-1 ledge). DO NOT clip bosses with
+> chrysler_solid_wide.stl: it differs from the body at the -X lane and opened a
+> hole under the -X port. `phase_hanging_L7.py`: two lugs on +/-X, top z141 (below
+> the z143-152 thread ring), 10 wide x 9 proud x 15 tall + 45 deg underside,
+> horizontal O5 teardrop cord hole with flared ends, 2mm+ plastic all round.
+> Gates (`gates_L7.py`, crop-based; full-mesh rays OOM at 15GB): pour 69% (L6 85%),
+> channels L2 12.1 / L1 22.7 / L3 14.1mm; SPILL: steepest column-to-outside line
+> descends 22-23 deg, 0 paths at >=27 deg (new criterion: level 6 blocked even
+> level lines); shelf L2 0.6-0.8, L3 0.4mm2; L1 5.4mm2/port = pre-existing 0.8mm
+> cavity stair treads identical in level 6, newly inside the gate window. SEALED
+> (-96.4ml, was -99.7). Ceilings 0.0mm2 >1mm at 45 deg. Plastic 118.8cm3.
+> Side effect: near-level sightlines now pass through the L2 ports (light visible
+> through), by design. Output `solid_body_L7_hang.stl`. Level 6 files untouched.
+> NEXT: user gate -> freeze as level 7; thread coupon still unprinted.
+>
+> **2026-09-17 (session 3f, cont.): SCOOPS FILLED UNDERNEATH — AWAITING USER
+> GATE.** User cropped an L3 scoop's underside on the cutaway: "can this part
+> print without support? ... instead of a overhang filled in from the
+> bottom". It was the 2.2mm tunnel-floor plate's 40° underside hanging over
+> the cavity (`THR=45 check_ceilings.py`: 172mm² overhanging 1.5-1.9mm, all
+> six scoops). `scoop_front()` sweep now carries a full-width KEEL below the
+> tunnel centre line, so each boss underside is the side profile's 50°
+> under-chamfer down to the wall (L1's lands on the floor; the front drain
+> channel still cuts through — cuts come after the union). Bosses L2/L1/L3
+> 1975/2859/1950 → 3104/4230/3053mm³. `solid_body_6scoop.stl` (1,198,642
+> tri) = AA_LATEST. Gates: pour 85%, spill 0 ×6, shelf ≤0.48mm², SEALED
+> (−99.7ml void, was −103.5 → the keels cost ~4ml), ceilings 0.0mm² over
+> 1mm at BOTH 30° and 45°. Exterior unchanged. NEXT: user gate → freeze as
+> level 6 → re-run `phase_hanging.py` on this body.
+>
+> **2026-09-14 (session 3f, cont.): 6-PORT BUILD — ALL GATES PASS, 2 HIDDEN
+> DEFECTS FIXED, AWAITING USER GATE.** `solid_body_6scoop.stl` (1,209,624
+> tri) = `AA_LATEST_port_sample.stl`. Gates: pour 85%, channels 13.1 / 29.7
+> / 17.1mm; SPILL 0 escapes on all six (signed, per-port crops); SHELF
+> interior-exposed L2 0.46+0.36, L1 0+0, L3 0.27+0.27mm²; SEAL test SEALED
+> (−103.5ml void); CEILINGS 0.0mm² overhanging >1mm (481mm² of ≤0.8mm
+> staircase steps, by design). Fixes, in order: (a) the shelf gate counts
+> only faces whose air lies INSIDE the envelope (L1's 30-39mm² was the
+> tier-1 roof ledge outside); (b) sweep apex rounded 2.8 so the 55° roof
+> cuts it everywhere (a 40° crown strip, ~2.5mm²/port, was the boss top
+> near the wall); (c) HOLLOWING BUG, pre-existing since the widening and in
+> level 5: the column cavity's back-right corner was SOLID z78-142 (back
+> wall 6mm) — trimesh section loops at z120/z145 self-intersected,
+> buffer(0) cracked them, the 2.7mm inset widened a crack into a 5.4mm cut.
+> `cross_section_region` now uses exact manifold3d slices → cavity mirrors
+> front/back (±13.98), capacity 108 → 115ml; (d) every baffle lip underside
+> was a flat 2.2 × 13-15mm ceiling over its mouth (a bridge past Bambu's
+> 10mm tree-support limit, inside the cavity) → chamfered 50° rising inward,
+> lowest edge unchanged (spill still 0). New checkers in the folder:
+> `check_seal.py`, `check_ceilings.py` — run both before showing any body.
+> Exterior unchanged. Renders `renders/six_*.png`, `six_cutaway.png`.
+> NEXT: user gate → freeze as level 6 → re-run `phase_hanging.py` on this
+> body (HANGING is still built on the old one).
+>
+> **2026-09-13 (session 3f, cont.): LEVEL 5 FROZEN + 6-PORT BUILD** (the
+> build log; superseded by the entry above). User approved rev3b below ("much better, save this snapshot,
+> call it level 5") → `frozen/level5_2026-09-13/` (solid, both bodies, cap,
+> the three scripts, README). Then: "add the ports back like the other tower"
+> — the pre-widening 6-port layout (user's reference image = PORT_REDESIGN's
+> keep list). `phase_port_scoop.py` now builds all six: L2 sides unchanged;
+> L1 base front/back Ø18 (circle z21-39, x=0; walls 23.14/20.37) and L3
+> column front/back Ø14 (z89-103, x=-1.06; walls 16.93/14.05) via
+> `scoop_front()` — same scoop concept, baffle + roof derived from each
+> port's own tip/apex. Pegs per the keep list (L1 z6; L3 z68 on the tier-3
+> face, root 0.45mm shy of the cavity). DRAIN CHANNEL under the front L1
+> boss (it sat on the front door's weep slot). Spill gate made SIGNED for
+> all ports (the old |x|<4 test missed rays crossing to the far wall).
+> FOUND on the first run: the signed spill test FAILED the L2 SIDE ports
+> (−X 830 escapes, +X 18). L2's baffle was an absolute local y=-6.7, which
+> sits past the −X tip (-7.62) on the thicker wall — no baffle at all there,
+> a ~17mm open mouth; a full feeder could spill. Level 5 has this defect
+> (noted in its README). Fix: L2 now built by `scoop_front()` too (baffle +
+> roof relative to each tip; exterior identical). Gates now run on per-port
+> crops with a cap plate past each tip (the full-mesh oblique rays took
+> 2h+/23GB). Output `solid_body_6scoop.stl`; gates / seal / render: PENDING.
+>
+> **2026-09-13 (session 3f, cont.): rev3b — cleanups on rev 3 (user: "good!
+> looks better", two fixes) — AWAITING USER GATE.**
+> (1) GAP ROW ("the original has a gap in the window line where there are less
+> windows"): facade maps show both original SIDE faces skip one whole row at
+> z78.8-81.4 — outer strip pairs + corner groups stop, only the center strip
+> pair runs through. Recreated in `phase_solid_widen.py`: the stack row between
+> spandrel cuts 78.1/80.8 blanked flush to the spandrel plane (+X 13.96 /
+> -X -16.09) except |y|<1.9 (center pair). Verified flat (0.000mm), center
+> pair intact (0.26mm recess). Sides only — front/back had the transition
+> block there in the original; offer to extend if the user wants it to wrap.
+> (2) "DOUBLE CHIN" on the -X port: the -X lane is 3.93mm proud of the
+> recessed tier-1 channel and its bottom (z42.4) sat 1.35mm under the port
+> lip, so the 40° tunnel dipped below it and the scoop's floor wedge hung out
+> as a lump (z38-42). Same spot had a REAL SEED LEAK (pre-existing in the lane
+> builds): lane wall (-16.09..-13.12) and channel wall (-12.16..-9.20) didn't
+> overlap; the hollowing opened a 0.4mm slit at z42.0-42.4. Fix: lanes start 2
+> rows lower (TIER1_ROOF 37.6, a stack spandrel line) + split's cavity now
+> WIDENS at 45° (`footprint()`; was a flat step).
+> (3) Lanes clipped to the channel (y ±10.5; wing walls ±9.8) — at ±18 the
+> column's corner windows poked 0.1-0.2mm through the tier-2/3 front/back.
+> (4) That clip exposed a 2nd leak: the tier-3 roof is a deck ~0.7mm below
+> its parapet and the column overhangs the old transition-block footprint →
+> air gap under the column, reached by the cavity. DECK SEAL: column footprint
+> filled z70.5-71.85, clipped 0.2mm inside the tier-3 outline.
+> VERIFIED: SEAL TEST (plug throat + L2 mouths + both drainage doors, count
+> surface shells; sealed = separate inward void shell) → base SEALED
+> (-100.8ml), ported SEALED (-100.4ml). Breach scan (cavity − building): only
+> the front drainage door (by design). Stack joints ≤50µm. Chin cutaway clean.
+> 108ml, Ø19.2 throat, 0.00mm³ collision; L2 pour 86%, spill 0 escapes
+> (pre-cover run, same port geometry). Lanes proven pure stack by ray
+> periodicity (0 breaks, |y|<8.5, both sides); column center strips repeat to
+> ≤4µm (the thin lines on the depth maps were raster artifacts). SHELF GATE
+> failed at 5.7mm²: the widening chamfer's flat treads at the channel edges
+> (|y| 9.2-9.9) beside the boss. Fix: 60° TREAD COVER wedges in
+> `phase_port_scoop.py` → rerun: shelf 0.02mm², pour 86%, spill 0/17,820 —
+> ALL GATES PASS; seal test SEALED (base −100.8ml, ported −100.3ml void).
+> Promoted to `AA_LATEST_port_sample.stl` (1,237,844 tri, manifold reload OK).
+> NEXT: user gate →
+> L1 + L3 scoops → freeze. (Per-slice "wall ring" leak scans are unreliable —
+> duplicate section loops fool them; use the shell test.)
+>
+> **2026-09-13 (session 3f): PATTERN-TRUE WIDEN rev 3 (SPLICE + STACK) —
+> superseded by rev3b above.** User rejected rev 2 in Bambu: "windows are still
+> messed up... looks like a bar code." Root causes: (a) union of offset
+> translated copies lets one copy's wall fill the other's windows — this
+> facade is only ~0.48 self-similar at one bay (negative at three), and rev
+> 2's 0.6mm "pitch" was mesh ripple (true bay 4.03mm); (b) the z71.8-86
+> "prism" and the side-lane fill were EXTRUSIONS of one slice, turning every
+> window into a full-height groove (the synthetic lane-window cutters were a
+> patch over that — removed). `phase_solid_widen.py` rewritten: (1) vertical
+> splice at measured identical-profile planes x -5.00→+2.85 (w7.85, 0.3µm)
+> and y -4.15→+4.15 (w8.30, 0.9µm) → +2 bays each way, column 30.05×33.84,
+> faces exact planes (face centers constant z86-150); (2) one real window
+> row z91.6-94.3 (pitch 2.70, mid-spandrel cuts, sym-diff 0.034mm²) stacked
+> down to z42.4 — full column above the ledge, clipped to the side lanes
+> below. Joints overlap 0.02 / 0.15mm (touching-only joints split into two
+> bodies and halved the cavity — caught by the section check). Verified:
+> every section z50-150 is ONE polygon, overhang past ledge 0.00mm², body
+> watertight, capacity 108ml, throat Ø19.2, collision 0.00mm³. L2 scoops
+> re-probed (lane faces +X 13.96 / -X 16.09, cavity 10.99 / 13.12): pour 86%,
+> tip channel 13.11mm; spill 0/17,820 escape rays, shelf 1.63mm² exposed — ALL GATES
+> PASS; shipped as AA_LATEST_port_sample.stl (= solid_body_L2scoop.stl). Renders:
+> rev3_vs_original.png (same crop vs original, front + side), wide3_*,
+> rev3port_*. Lesson → FEEDER_RECIPE "Resizing a facade". NEXT: user gate →
+> L1 + L3 scoops → freeze.
+>
+> **2026-09-06 (session 3e): PATTERN-TRUE WIDEN rev 2 (translate-union) —
+> REJECTED 2026-09-13 (barcode); superseded by rev 3 above.** The user rejected 3d's x1.3 SCALE ("messed up the window pattern"
+> — it stretched every window 30%). `phase_solid_widen.py` rebuilt: the
+> shaft is now the UNION OF 4 RIGID TRANSLATES of the original (offsets
+> pitch-snapped: ±3.6 x = 12 grooves @0.6mm, ±4.25 y = one 4.05 bay +0.2
+> flush-seat slip), so the facade relief is MOVED, not stretched; fluted
+> top + crown stay scaled (1.324/1.332) to mate. Column 29.4×34.1, flush
+> on the ledge in y. Split re-run: capacity 114ml, throat Ø19.2, 0.00mm³
+> collision. Scoop L2 re-cut per-side (walls 13.45/15.59, cavity
+> 10.28/12.35, tips keep 5.5mm protrusion → 11.6mm pour channel): ALL
+> GATES PASS (pour 79% — up from 63% —, spill 0/17,820, shelf 2.95mm²).
+> Scoop sliver acceptance is now LENGTH-based (<0.05mm), not location.
+> Renders wide2_*, pattern_compare.png. NEXT: user gates the pattern fix →
+> L1 + L3 scoops → freeze.
+>
+> **2026-09-06 (session 3d): SIDE-CHANNEL FILL — superseded by 3e (scale →
+> translate).** The
+> user rejected 3c's corbel feet ("no overhang... the middle road can just
+> be one continuous lane downwards... jutting out the interior part however
+> much it needs to line up"). The corbels are GONE; instead the column's
+> side-strip cross-section (grooves included) extrudes straight down
+> z42.4-72.2, filling the side-channel recesses flush with the column face
+> (+X 13.82 / -X -15.93, symmetric about the shaft axis). Wings/tier outer
+> walls untouched; front/back unchanged (they seat flush). L2 scoops are
+> now built PER SIDE in phase_port_scoop.py (SIDES list, per-side wall_out)
+> — thicker walls lengthen the tunnels: mouths now +X z35.9-43.0 (7.1mm),
+> -X z34.1-43.0 (8.9mm) — taller than 3c's 6.3mm, strictly better. All
+> gates PASS (pour 63%, spill 0/17,820, shelf 0mm2 exposed); split 0.00mm3
+> collision, throat O19.2. Renders: wideAsm_* (see _left for the lane),
+> straightened_streakzone, wideL2zoom_*. NEXT: user gate -> L1 + L3 scoops
+> (L1 front/back z21-39 O18; L3 on the straight shaft z89-103 O14) -> freeze.
+>
+> **2026-09-06 (session 3c): STRAIGHT-SHAFT REBUILD — corbel feet rejected at
+> user review, superseded by 3d.**
+> After seeing 3b in Bambu the user rejected the graded shoulder ("why isn't
+> this straight... make the face a straight line down") — his "streaks" =
+> the shaft's grooved pier strips, and the bend was the z62-71.7 morph grade
+> + the angled transition. User chose "Shaft straight to the ledge" from
+> options: the ANGLED TRANSITION (z71.7-84, arch relief + eagles + squiggly
+> corners) is GONE, replaced by the x1.3 shaft cross-section (window-row
+> slice z93, deepest groove relief) extruded straight down to the tier-3
+> ledge. Below z71.8 everything reverts to ORIGINAL unscaled geometry (tiers
+> crisp, no shoulder, no eave, no shear artifacts; original L1/L2 wall
+> coords restored). Two 45° corbel feet (z~68-71.9) catch where the shaft
+> overhangs the recessed SIDE channel faces (+X face steps 12.9->10.81 above
+> z66.5 — probed; front/back seat flush). phase_solid_widen.py now builds
+> 3 rigid slabs via manifold3d directly (no vertex grading). Whole pipeline
+> (widen/split/scoop) is manifold-direct now — trimesh's is_volume guard
+> false-rejects the float32 slab-joint slivers. Split: 0.00mm3 collision,
+> throat O19.2. Scoop gates PASS: pour 63%, spill 17,820 rays 0 escapes,
+> shelf 0mm2 exposed. Renders: wideAsm_*, straightened_streakzone,
+> wideL2zoom_*. NEXT: user gate -> L1 + L3 scoops -> freeze.
+>
+> **2026-09-06 (session 3b): TOWER WIDENED x1.3 + L2 SCOOPS RE-CUT — superseded
+> by 3c (shoulder rejected at user review).** User direction: the tower column was too
+> narrow; everything above the tiers widens 30% uniformly about the shaft
+> axis (-1.06,0), crown included, height unchanged. Tier treatment chosen
+> from rendered mocks: variant C "sloped shoulder" (z62-71.7 grades x1.0->
+> x1.3; tiers keep crisp setbacks; grade starts ABOVE the L2 arch apex
+> z60.65 so the approved ports are untouched). NOTE at gate: the flared
+> shoulder overhangs tier-2's facade ~2.5mm/side — reads eave-like up close.
+> Pipeline now: `phase_solid_widen.py` (frozen solid -> chrysler_solid_wide
+> .stl, pure vertex morph) -> `phase_solid_split.py` (reads the WIDE solid;
+> thread ring x1.3: plug core O18.7, throat O19.2, ring OD O26.6 + moat
+> collar to the y-walls + Ø20.9 mouth bore because interior window-relief
+> bumps hit the plug — 66mm3 collision caught by the assert; staircase steps
+> now clipped to their own band's core — the widened transition is WIDER
+> than tier 3, unclipped steps punched the facade; tier-3 band sampled at
+> its bottom z63.6 or walls thinned <2mm) -> `phase_port_scoop.py` (L2
+> scoops+pegs+doors; APPROVED pattern 2026-09-06, frozen/L2scoop_2026-09-06)
+> -> renders `wideL2_*`/`wideL2zoom_*`. Split: 0.00mm3 collision, ~101ml
+> (was 86). Scoop gates on the wide body ALL PASS: pour 63% (O19.2 throat),
+> spill 17,820 rays 0 escapes, shelf 0mm2 exposed. GOTCHA (2026-09-06): the
+> wide body STL reloads with 1-3 sub-10µm sliver edges at the seam rim
+> (z152.25, float32) — trimesh is_volume/is_watertight refuse it but
+> Manifold() accepts; phase_port_scoop now calls manifold3d DIRECTLY and
+> tolerates ≤8 odd edges confined to z151-153 (anything else still fails).
+> Old narrow body superseded; solid_body/cap.stl are now the wide ones.
+> NEXT: user gate on widened build -> L1 (O18, z21-39) + L3 (O14, z89-103)
+> scoops -> freeze.
+>
+> **2026-09-04 (session 3): L2 SCOOP SAMPLE BUILT, AWAITING USER GATE.**
+> `phase_port_scoop.py` → `solid_body_L2scoop.stl` (body + both L2 angled
+> scoop ports + L2 pegs z28.75 + open doors; no visors anywhere; L1/L3 not
+> cut yet). Tunnel = the approved teardrop profile SHEAR-swept at 40° rising
+> outward (facade opening pixel-identical); wall-hugging boss, 5.5mm
+> protrusion (tips ±4.47 → 8.94mm clear pour channel), 55° shed roof, 50°
+> under-chamfer, 2.2mm baffle lip putting the mouth top at z43.0 = 0.75mm
+> BELOW the aperture lip (43.75) → zero downward escape rays by geometry.
+> Mouth: 6.3mm tall × ~13mm wide (flagged: black-oil min dim ~4-5mm).
+> Probed first: channel wall is continuous z~22-54 (inner x≈9.97, outer
+> 12.90), so mouth (z36.7) + chamfer root are on real wall. GATES ALL PASS:
+> pour 70% of throat rays reach the floor (blockers = shed roofs, which
+> shed); spill 17,820 rays 0 escapes; shelf 0mm² exposed shallow surface
+> (the 40° tunnel floors are roofed by the bore ceiling, median 13mm cover).
+> Renders: `renders/l2scoop_*` (7 std views) + `l2zoom_{port,section,bowl}`
+> (`render_l2zoom.py`). GOTCHA: trimesh intersects_location on this mesh
+> crashes silently over ~10k rays — chunk to ≤1500 (script already does).
+> NEXT: user gate on the L2 sample → then L1 (Ø18, z21-39) and L3 (Ø14,
+> z89-103, face x=-1.06) scoops same pattern, then freeze to frozen/.
+>
 > **2026-09-04 PRINT TEST FAILED → PORT REDESIGN. Read `PORT_REDESIGN.md`**
 > — the user printed the ported body: seed poured out of the level bores on
 > filling, and the interior visor hoods jammed the pour (worst at L2 where

@@ -1,8 +1,10 @@
 """Hollow the solid building + ONE hidden twist-off seam at the crown step.
 
-    python3 phase_solid_split.py
+    python3 phase_solid_split.py   (run AFTER phase_solid_widen.py)
 
-Input:  frozen/solid_2026-08-31/chrysler_solid.stl (approved solid baseline)
+Input:  chrysler_solid_wide.stl (2026-09-06: the x1.3-widened solid — user
+        direction; run phase_solid_widen.py first. Was
+        frozen/solid_2026-08-31/chrysler_solid.stl)
 Output: solid_body.stl  z[-3,183.3]  hollow tower, internal female thread
                         ring in the mouth (nothing shows outside)
         solid_cap.stl   z[183.5,250] solid crown+spire, male threaded plug
@@ -20,9 +22,27 @@ Fill throat = ring bore ~O14.9 (same as the previously accepted design).
 """
 import numpy as np
 import trimesh
-from trimesh import boolean, creation, transformations as tf
+from trimesh import creation, transformations as tf
+from manifold3d import Manifold, Mesh as MMesh, Error
 
-ENG = dict(engine="manifold")
+# Booleans go through manifold3d DIRECTLY (2026-09-06): the widened solid is
+# composed from boolean slabs and reloads with sub-10µm float32 slivers that
+# trip trimesh.boolean's is_volume pre-flight — but Manifold() itself accepts
+# and welds the mesh. Same engine, minus the false rejection.
+
+
+def _to_man(m):
+    man = Manifold(MMesh(vert_properties=np.asarray(m.vertices, np.float32),
+                         tri_verts=np.asarray(m.faces, np.uint32)))
+    assert man.status() == Error.NoError and not man.is_empty(), \
+        f"manifold rejected mesh: {man.status()}"
+    return man
+
+
+def _to_tri(man):
+    o = man.to_mesh()
+    return trimesh.Trimesh(np.asarray(o.vert_properties)[:, :3],
+                           np.asarray(o.tri_verts), process=True)
 SHAFT_C = (-1.06, 0.0)
 # rev 3 (2026-08-31): seam moved back UP to z152.25 — the top edge of the
 # band molding below the fluted upper shaft. The user wants FEED PORTS in
@@ -35,8 +55,13 @@ RING_Z = (143.25, 152.25)    # female ring in the shaft mouth, OD embeds walls
 PLUG_Z = (143.75, 155.75)    # top 3.3mm plain core welds into the cap's foot
 PITCH, TDEPTH, STARTS = 3.0, 0.8, 4
 THREAD_CLR = 0.25
-PLUG_CORE_R = 7.2            # plug core O14.4, major O16; throat = O14.9
-RING_OUTER_R = 10.25
+# 2026-09-06 widening: shaft interior is now ~23.5 x 27.9, so the ring scales
+# x1.3 with it. Plug core O18.7, major O20.3; throat O19.2 (was O14.9 — much
+# easier fill). Thread pitch/depth/clearance stay print-scale (unchanged);
+# the thread_ladder coupon clearance verdict transfers per-side.
+PLUG_CORE_R = 9.36
+RING_OUTER_R = 13.3          # embeds 1.57mm into the x walls; the y walls sit
+                             # 0.64mm beyond — a collar (below) welds that moat
 
 INSET = 2.7
 # cavity bands: (z0, z1, [sample z's]) — the cavity footprint per band is the
@@ -47,22 +72,27 @@ INSET = 2.7
 CAVITY_BANDS = [
     (8.0, 42.0, [15, 25, 38]),        # tier 1 (courtyard channels!)
     (42.0, 63.5, [45, 52, 63]),       # tier 2
-    (63.5, 71.7, [65, 68, 70]),       # tier 3
+    (63.5, 71.7, [63.6, 65, 68]),     # tier 3 — now inside the z62-71.7
+    # shoulder grade: sections widen with z, so sample the BAND BOTTOM (63.6)
+    # or the intersection is too wide and the z63.5 walls go under 2mm
     (71.7, 84.0, [74, 78, 82]),       # transition block (eagles at z81)
     (84.0, 153.0, [90, 120, 145]),    # lower shaft — port zone, stays hollow
 ]
 
 
-def U(m):
-    return boolean.union(m, **ENG)
+def U(ms):
+    out = _to_man(ms[0])
+    for m in ms[1:]:
+        out = out + _to_man(m)
+    return _to_tri(out)
 
 
 def D(a, b):
-    return boolean.difference([a, b], **ENG)
+    return _to_tri(_to_man(a) - _to_man(b))
 
 
 def I(a, b):
-    return boolean.intersection([a, b], **ENG)
+    return _to_tri(_to_man(a) ^ _to_man(b))
 
 
 def box(x0, x1, y0, y1, z0, z1):
@@ -134,8 +164,8 @@ def threaded_tube(core_r, depth, pitch, height, starts=1, inner_r=None,
     return m
 
 
-print("loading frozen solid ...")
-solid = trimesh.load("frozen/solid_2026-08-31/chrysler_solid.stl")
+print("loading widened solid ...")
+solid = trimesh.load("chrysler_solid_wide.stl")
 
 # ---------- hollow ----------
 print("hollowing ...")
@@ -143,18 +173,29 @@ from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
 
+_SLICE_MAN = {}
+
+
 def cross_section_region(mesh, z):
     """World-coordinate filled region of the mesh's section at z.
 
-    UNION of filled loops, not even-odd XOR: coincident/duplicate loops in
-    the welded mesh cancel under XOR (z145 collapsed to a sliver). No
-    section of this building has true interior holes — courtyards are
-    notches in the outer boundary — so filling loops is correct."""
-    sec = mesh.section(plane_origin=[0, 0, z], plane_normal=[0, 0, 1])
+    EXACT manifold3d slice (2026-09-14), union of its counter-clockwise
+    (outer) loops. The old trimesh section returned the widened solid's
+    z120/z145 outlines as 11-12 self-intersecting loops; buffer(0) left
+    hairline cracks, and the 2.7mm inset opened one into a 5.4mm cut that
+    chopped the column cavity's back-right corner off (solid wedge z78-142,
+    back wall 6mm instead of 2.9, ~5ml lost). Before that, even-odd XOR of
+    duplicate loops collapsed z145 to a sliver. No section of this building
+    has true interior holes — courtyards are notches in the outer boundary —
+    so filling the outer loops (ignoring CW void loops) is correct."""
+    if id(mesh) not in _SLICE_MAN:
+        _SLICE_MAN[id(mesh)] = _to_man(mesh)
     polys = []
-    for loop in sec.discrete:            # 3D loops in WORLD coords
-        poly = Polygon(loop[:, :2])
-        polys.append(poly if poly.is_valid else poly.buffer(0))
+    for loop in _SLICE_MAN[id(mesh)].slice(z).to_polygons():
+        x, y = loop[:, 0], loop[:, 1]
+        if np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y) > 0:      # CCW = outer
+            poly = Polygon(loop)
+            polys.append(poly if poly.is_valid else poly.buffer(0))
     return unary_union(polys)
 
 
@@ -184,22 +225,51 @@ def extrude_region(core, z0, z1):
 # staircase: each thin slab's footprint = (upper core) UNION (lower core
 # eroded progressively) — an effective ~45 deg internal chamfer.
 CHAMFER_H, CHAMFER_N, CHAMFER_W = 8.0, 10, 8.0
+DZ = CHAMFER_H / CHAMFER_N
+SLAB_OV = 0.01               # slabs overlap upward: no touching-only joints
 
 cores = [band_core(solid, b[2]) for b in CAVITY_BANDS]
+
+
+def footprint(i, z_top):
+    """Cavity footprint of band i for a slab whose top is at z_top."""
+    z0, z1, _ = CAVITY_BANDS[i]
+    F = cores[i]
+    # WIDENING (2026-09-13): where this band's core reaches past the band
+    # below, grow outward at 45 deg from the lower core instead of stepping
+    # out flat. The flat step left the -X lane wall hanging OUTBOARD of the
+    # channel wall under it (no overlap — a 0.4mm slit from the cavity to the
+    # outside at z42.0-42.4) plus a 3mm dead-seed shelf inside.
+    if i > 0:
+        F = F.intersection(cores[i - 1].buffer(z_top - z0))
+    # NARROWING: the last CHAMFER_H of a band steps in toward the core above,
+    # so no interior ceiling needs support (a sealed cavity can't have any).
+    # Clipped to this band's own core, so it never pokes through a facade.
+    if i + 1 < len(cores) and z_top > z1 - CHAMFER_H:
+        d = z_top - (z1 - CHAMFER_H)
+        F = F.intersection(cores[i + 1].union(
+            cores[i].buffer(-CHAMFER_W * d / CHAMFER_H)))
+    return F
+
+
 parts = []
-for i, ((z0, z1, _), L) in enumerate(zip(CAVITY_BANDS, cores)):
+for i, (z0, z1, _) in enumerate(CAVITY_BANDS):
+    L = cores[i]
     print(f"  band z{z0}-{z1}: core area {L.area:.0f}mm2, "
           f"bounds {[round(v,1) for v in L.bounds]}")
-    if i + 1 < len(cores):
-        Uc = cores[i + 1]
-        parts += extrude_region(L, z0, z1 - CHAMFER_H)
-        for k in range(CHAMFER_N):
-            zk0 = z1 - CHAMFER_H + k * CHAMFER_H / CHAMFER_N
-            zk1 = zk0 + CHAMFER_H / CHAMFER_N
-            step = Uc.union(L.buffer(-CHAMFER_W * (k + 1) / CHAMFER_N))
-            parts += extrude_region(step, zk0, zk1)
-    else:
-        parts += extrude_region(L, z0, z1)
+    lo = z0 + CHAMFER_H if i > 0 else z0                 # widening zone top
+    hi = z1 - CHAMFER_H if i + 1 < len(cores) else z1    # narrowing zone bottom
+    if lo < hi:
+        parts += extrude_region(L, lo, hi + SLAB_OV)
+        zones = [(z0, lo), (hi, z1)]
+    else:                              # short band: both zones overlap
+        zones = [(z0, z1)]
+    for za, zb in zones:
+        n = int(round((zb - za) / DZ))
+        for k in range(n):
+            s0 = za + k * (zb - za) / n
+            s1 = za + (k + 1) * (zb - za) / n
+            parts += extrude_region(footprint(i, s1), s0, s1 + SLAB_OV)
 
 cavity = U(parts)
 hollow = D(solid, cavity)
@@ -222,17 +292,41 @@ ring.apply_translation((*SHAFT_C, 0))
 # fade zone: real volumetric overlaps, no tangent surfaces (tangencies
 # degenerate into non-manifold seams on the float32 STL round-trip)
 sh_core = cores[-1].buffer(0.3)
-funnel_void = creation.revolve([(0.0, 0.0), (13.2, 0.0),
-                                (8.45, 5.25), (8.45, 6.75),
-                                (0.0, 6.75)], sections=96)
-funnel_void.apply_translation((*SHAFT_C, RING_Z[0] - 5.25))
-chamfer = extrude_region(sh_core, RING_Z[0] - 5.25, RING_Z[0] + 1.5)
+# radii x1.3 for the widened shaft; height also x1.3 so the cone keeps its
+# ~48-deg self-supporting slope (interior ceiling, no supports possible)
+funnel_void = creation.revolve([(0.0, 0.0), (17.16, 0.0),
+                                (10.99, 6.85), (10.99, 8.35),
+                                (0.0, 8.35)], sections=96)
+funnel_void.apply_translation((*SHAFT_C, RING_Z[0] - 6.85))
+chamfer = extrude_region(sh_core, RING_Z[0] - 6.85, RING_Z[0] + 1.5)
 funnel_fill = D(U(chamfer), funnel_void) if chamfer else None
-pieces = [zslab(hollow, -4, SEAM), ring] + ([funnel_fill] if funnel_fill else [])
+# moat collar: ring OD 26.6 reaches the x walls but sits 0.64mm shy of the
+# y walls — fill the annular crevice from the funnel top to the seam mouth,
+# overlapping the ring OD by 0.4mm radial so everything welds solid
+collar_cyl = creation.cylinder(radius=RING_OUTER_R - 0.4, height=12.0,
+                               sections=128)
+collar_cyl.apply_translation((*SHAFT_C, (RING_Z[0] + 1.0 + SEAM) / 2))
+# collar z: bottom sunk 0.5 into the funnel fill (no face-to-face tangency),
+# top 0.15 below the seam rim (a triple-coplanar junction with the ring and
+# slab tops left ONE non-manifold edge after the float32 STL round-trip —
+# caught 2026-09-06 when the port script refused the reloaded body)
+collar = D(U(extrude_region(sh_core, RING_Z[0] + 1.0, SEAM - 0.15)),
+           collar_cyl)
+# mouth bore (2026-09-06): the widened shaft's interior mirrors the facade's
+# window-strip recesses as inward bumps; at x1.3 they reach inside the plug's
+# O20.3 envelope (caught by the collision assert — 66mm3 plug/wall overlap).
+# Bore the ring pocket clean at plug crest + 0.3 before the ring goes in.
+mouth_bore = creation.cylinder(radius=PLUG_CORE_R + TDEPTH + 0.3, height=9.6,
+                               sections=128)
+mouth_bore.apply_translation((*SHAFT_C, (RING_Z[0] - 0.25 + SEAM + 0.35) / 2))
+pieces = [D(zslab(hollow, -4, SEAM), mouth_bore), ring] + \
+    ([funnel_fill] if funnel_fill else []) + \
+    ([collar] if collar.volume > 1.0 else [])
 body = keep_main(U(pieces))
-assert body.is_watertight
+_to_man(body)   # manifold must accept it; float32 rim slivers are tolerated
 body.export("solid_body.stl")
-print("  solid_body.stl:", len(body.faces), "faces, watertight")
+print("  solid_body.stl:", len(body.faces), "faces, manifold-verified"
+      f" (trimesh watertight: {body.is_watertight})")
 
 # ---------- cap ----------
 print("cap ...")
@@ -241,9 +335,10 @@ plug = threaded_tube(PLUG_CORE_R, TDEPTH, PITCH, PLUG_Z[1] - PLUG_Z[0],
 plug.apply_translation((*SHAFT_C, 0))
 cap = U([zslab(solid, SEAM + GAP, 251), plug])
 cap = keep_main(cap)
-assert cap.is_watertight
+_to_man(cap)    # manifold must accept it
 cap.export("solid_cap.stl")
-print("  solid_cap.stl:", len(cap.faces), "faces, watertight")
+print("  solid_cap.stl:", len(cap.faces), "faces, manifold-verified"
+      f" (trimesh watertight: {cap.is_watertight})")
 
 # ---------- asserts ----------
 col = I(body, cap)
