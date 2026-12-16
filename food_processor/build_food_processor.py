@@ -76,9 +76,11 @@ PLUG_H = 3.5
 # overlap the bowl wall by RIB_INTERF and shave/compress on insertion (lid still seats flush)
 PLUG_R = BOWL_IR - 0.15
 RIB_N, RIB_W, RIB_INTERF = 8, 0.8, 0.2
-# v5: print three lids with stepped rib interference so one fits first time. The number is
-# recessed into each lid's underside. Try 1 first, then 2, then 3: keep the first that holds.
-LID_FITS = {1: 0.10, 2: 0.20, 3: 0.30}
+# v5 printed lids at 0.10 / 0.20 / 0.30 rib interference: 0.10 went on but could not come off,
+# 0.20 and 0.30 would not go on (and v3's plain plug at 0.1 clearance was loose).
+# v6: three lids in finer steps around one step smaller than 0.10. The number is recessed into
+# each lid's underside; 1 is loosest. Try 2 first.
+LID_FITS = {1: -0.05, 2: 0.00, 3: 0.05}
 LABEL_H, LABEL_DEPTH = 6.0, 0.44  # numeral height and recess depth on the lid underside
 LID_TOP = PLUG_H + 2.1
 TUBE_L, TUBE_W, TUBE_H = 14.7, 8.0, 11.5

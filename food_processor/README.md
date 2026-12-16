@@ -37,6 +37,11 @@ is only 1 mm thick).
 logo and the three lids; the v3 bowl and blade are fine) are built by `x2d_project.py` from a
 Studio-saved X2D project, so they keep Eric's printer, PETG filaments and AMS mapping.
 
+v6 (2026-12-16, after the v5 print): lid 1 (0.10 interference) went on but would not come off and
+lids 2/3 would not go on, so the lids are now -0.05 / 0.00 / +0.05 (lid 2 = one step smaller than the
+one that fit). Every part stayed down but the prime tower came loose and fell over, so the X2D files set
+the textured PEI bed to 80 C for both PETGs and put a 5 mm brim on the prime tower.
+
 Every part prints upright as modelled, no supports (45 deg chamfers / short bridges).
 Thread clearance is `THREAD_CLR` (0.3 mm); lid grip is `LID_FITS` (rib interference per lid).
 

@@ -4,7 +4,7 @@ Keeps the printer / filament / process settings of a Studio-saved X2D project (t
 switches the process to "0.12mm High Quality @BBL X2D", and writes new objects:
 
   food_processor_x2d.3mf                 every part: base (+ gray logo), blade, bowl, lids 1-3
-  food_processor_x2d_reprint_base_lid.3mf  base (+ gray logo) and lids 1-3 (bowl + blade from v3 are fine)
+  food_processor_x2d_reprint_base_lid.3mf  base (+ gray logo) and lids 1-3 only
 
 Filament slots (as Studio mapped them on the X2D): 1 = translucent gray PETG (AMS, main nozzle),
 2 = black matte PETG (external spool, aux nozzle). The logo is a second part inside the base
@@ -60,7 +60,15 @@ PROCESS_012 = {
     'top_surface_acceleration': ['2000', '2000', '2000', '2000', '2000', '2000'],
 }
 
-LIDS = [("lid_1", "lid 1 (snug)"), ("lid_2", "lid 2 (firmer)"), ("lid_3", "lid 3 (firmest)")]
+# v5 print: every part stayed down but the prime tower came loose and fell over (spaghetti).
+# v6: hotter textured-PEI bed for both PETGs and a real brim on the prime tower.
+FILAMENT_BED = {'textured_plate_temp': ['80', '80'], 'textured_plate_temp_initial_layer': ['80', '80']}
+PROCESS_EXTRA = {'prime_tower_brim_width': '5'}
+DIFF_TO_SYSTEM = ['enable_arc_fitting;prime_tower_brim_width',
+                  'textured_plate_temp;textured_plate_temp_initial_layer',
+                  'textured_plate_temp;textured_plate_temp_initial_layer', '']
+
+LIDS = [("lid_1", "lid 1 (loosest)"), ("lid_2", "lid 2 (middle)"), ("lid_3", "lid 3 (tightest)")]
 FULL = [  # (object name, [(part stl, part name, filament)], plate x, plate y) on the 256 mm bed
     ("base", [("base", "base", BLACK), ("logo", "logo", GRAY)], 80, 150),
     ("bowl", [("bowl", "bowl", GRAY)], 115, 150),
@@ -167,9 +175,10 @@ def build(template: dict[str, bytes], objects, out: Path, stl_dir: Path = HERE):
     files['Metadata/cut_information.xml'] = (
         '<?xml version="1.0" encoding="utf-8"?>\n<objects>\n' + '\n'.join(cuts) + '\n</objects>\n').encode()
     cfg = json.loads(files['Metadata/project_settings.config'])
-    for key, val in PROCESS_012.items():
+    for key, val in {**PROCESS_012, **PROCESS_EXTRA, **FILAMENT_BED}.items():
         assert key in cfg, key
         cfg[key] = val
+    cfg['different_settings_to_system'] = DIFF_TO_SYSTEM
     files['Metadata/project_settings.config'] = json.dumps(cfg, indent=4).encode()
 
     out.unlink(missing_ok=True)
