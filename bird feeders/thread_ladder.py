@@ -17,6 +17,16 @@ Changes vs the shipped thread (research-driven, 2026-09-01):
   3. Male crest narrowed (50% -> 40% of pitch): less rubbing area.
   4. 1mm 45-deg chamfer lead-ins on the plug nose and each ring mouth.
 Print: upright as oriented, 0.12mm layers, scarf seam ON, 4+ walls.
+
+v2 (2026-12-16): the v1 rings came loose overnight on the X2D (Textured PEI,
+70C, brim on Auto): the mouth chamfer left each ring only a ~2mm-wide band
+on the plate. v2 adds a 2.5mm grip flange round each ring's base (more than
+3x the footprint, and a better grip for twisting), and uses the LEVEL 7
+building's real thread size (O18.7 core 9.36, ring OD 26.6; v1 was the
+pre-widening O14.4), so the winning clearance transfers 1:1. Print with a
+forced outer brim. Also fixes v1's plug nose (a 0.2mm ring printed floating
+in mid-air above the plug) and its upside-down ring mouth chamfer (a flat
+ledge over the bore). Output: thread_ladder_coupon_v2.stl.
 """
 import numpy as np
 import trimesh
@@ -24,9 +34,11 @@ from trimesh import boolean, creation, transformations as tf
 
 ENG = dict(engine="manifold")
 PITCH, DEPTH, STARTS = 3.0, 0.8, 4
-CORE_R = 7.2                      # male core Ø14.4 (matches the building)
+CORE_R = 9.36                     # male core O18.72 = level 7 PLUG_CORE_R (v1: 7.2, pre-widening)
 SHAFT_C = (-1.1, 0.0)             # kept so the winner drops into the models
-RING_OUTER_R = 10.9
+RING_OUTER_R = 13.3                # = level 7 RING_OUTER_R
+FLANGE_R, FLANGE_H = 17.0, 2.5    # v2 grip flange on each ring's base
+SPACING = 40.0                    # centre-to-centre, room for flanges + brims
 CLEARANCES = [0.30, 0.40, 0.50]
 
 
@@ -114,15 +126,22 @@ parts = []
 plug = threaded_tube(CORE_R, DEPTH, PITCH, 10.0, STARTS, **MALE, inner_r=2.0)
 base = D(cyl(CORE_R + 4.5, -3.0, 0.5), cyl(2.0, -4.0, 1.5))
 nose = cone_chamfer(CORE_R + DEPTH + 0.2, CORE_R - 0.8, 9.0, 10.6)
-plug_asm = D(U([plug, base]), nose)
+# v2 fix: v1 subtracted the cone itself, which cut the plug flat at z9 and
+# left a 0.2mm ring floating at z9.8-10 (Studio's "floating cantilever").
+# Cut what lies OUTSIDE the cone instead, so the nose gets a real chamfer.
+nose_cut = D(cyl(CORE_R + DEPTH + 2.0, 9.0, 10.7), nose)
+plug_asm = D(U([plug, base]), nose_cut)
 parts.append(plug_asm)
 
 # three rings, increasing clearance, rim notches 1..3
 for i, clr in enumerate(CLEARANCES):
     ring = threaded_tube(CORE_R + clr, DEPTH, PITCH, 9.0, STARTS, **FEM,
                          outer_r=RING_OUTER_R, female=True)
-    mouth = cone_chamfer(CORE_R + clr - 0.2, CORE_R + clr + DEPTH + 0.3,
-                         -0.1, 1.0)
+    # v2 fix: v1's cone was upside down (narrow at the mouth, wide at z1), which
+    # left a flat 0.3mm ledge hanging over the bore at z1 (Studio's floating
+    # cantilever warning). Now a true 45-deg lead-in: widest at the mouth.
+    mouth = cone_chamfer(CORE_R + clr + DEPTH + 0.3, CORE_R + clr - 0.2,
+                         -0.1, 1.2)
     ring = D(ring, mouth)
     notches = []
     for k in range(i + 1):
@@ -130,12 +149,16 @@ for i, clr in enumerate(CLEARANCES):
         n.apply_translation((RING_OUTER_R - 0.4, -4.0 + 4.0 * k, 8.2))
         notches.append(n)
     ring = D(ring, U(notches)) if notches else ring
-    ring.apply_translation((26.0 * (i + 1), 0, 0))
+    # v2 grip flange: annulus from inside the ring wall out to FLANGE_R, kept
+    # clear of the bore's mouth chamfer so the lead-in is unchanged
+    flange = D(cyl(FLANGE_R, 0.0, FLANGE_H), cyl(RING_OUTER_R - 0.6, -0.1, FLANGE_H + 0.1))
+    ring = U([ring, flange])
+    ring.apply_translation((SPACING * (i + 1), 0, 0))
     parts.append(ring)
 
 out = U(parts)
-out.export("thread_ladder_coupon.stl")
+out.export("thread_ladder_coupon_v2.stl")
 lo, hi = out.bounds
-print(f"thread_ladder_coupon.stl: {len(out.faces)} faces, watertight={out.is_watertight}, "
+print(f"thread_ladder_coupon_v2.stl: {len(out.faces)} faces, watertight={out.is_watertight}, "
       f"size {hi[0]-lo[0]:.0f} x {hi[1]-lo[1]:.0f} x {hi[2]-lo[2]:.0f}mm")
 print("rings left->right: 1 notch = 0.30, 2 = 0.40, 3 = 0.50 per side")
