@@ -10,7 +10,7 @@ The core idea: you don't open CAD software. You tell Claude what you want and th
 
 ## How the process works
 
-The full method lives in [`SKILL.md`](SKILL.md). In short, every part goes through five phases:
+The full method lives in [`SKILL.md`](SKILL.md). In short, every part goes through five steps:
 
 1. **Requirements** — purpose, critical dimensions (mm), tolerances/fit, mounting method, printer + material, orientation. For replicas/miniatures: reference photos first. Claude asks these before guessing.
 2. **Design decisions** — pick the CAD tool and *why*, state the construction strategy (base shape → what's added/subtracted), call out overhangs and thin walls, decide which dimensions become parameters. Think before coding.
@@ -24,7 +24,7 @@ The full method lives in [`SKILL.md`](SKILL.md). In short, every part goes throu
 
 ## Using the skill in Claude Code
 
-Your friend uses Claude Code, so the highest-leverage share is the skill itself — installing it means "describe a part, get a printable STL" works out of the box.
+Installing the skill means "describe a part, get a printable STL" works out of the box.
 
 **Option A — install as a local plugin** (cleanest; the skill auto-triggers on 3D-print requests):
 
@@ -54,16 +54,17 @@ Either way, the skill triggers on prompts like *"3D print…", "make me an STL",
 
 | File / folder | What it is |
 |---|---|
-| [`SKILL.md`](SKILL.md) | The full workflow — tool selection, 5-phase process, printability constraints, Bambu multi-color. The reusable engine. |
+| [`SKILL.md`](SKILL.md) | The full workflow — tool choice, workflow, verification checks, FDM fits, Bambu multi-color. The reusable engine. |
+| [`references/hardware.md`](references/hardware.md) | Measured dimensions of purchased hardware reused across projects. |
 | [`references/cad-patterns.md`](references/cad-patterns.md) | Copy-paste CAD cookbook: primitives, booleans, fillets, shells, holes, arrays, text, screw bosses, snap-fits, proven `numpy-stl` overlapping-geometry recipes, and the fluting/reeding-a-tapered-vessel pattern. |
 | [`CLAUDE.md`](CLAUDE.md) | Project conventions + hard-won *"what NOT to optimize"* rules (skip build-plate orientation fuss, filament hex codes, sub-nozzle detail on large parts). |
 | [`stl_viewer.html`](stl_viewer.html) | Three.js STL viewer for self-review — proper lighting catches what a flat matplotlib preview misses. |
-| [`multipart.py`](multipart.py) | Helper for assembling multi-part 3MFs. |
+| [`multipart.py`](multipart.py) | Helper for assembling multi-part 3MFs (its 3MF writer is not in this repo yet). |
 
 ### Prerequisites
 
 - Python 3, plus one CAD library — `pip install build123d` (recommended) or `cadquery` or `numpy-stl`.
-- A slicer (this setup targets a Bambu P1S / Bambu Studio, but any works).
+- A slicer (this setup targets a Bambu X2D / Bambu Studio, but any works).
 - Claude Code, to drive it.
 
 ---
