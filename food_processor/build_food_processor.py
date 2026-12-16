@@ -2,10 +2,10 @@
 
 Four parts, two filaments:
   base   black PETG   motor base, ON / OFF-PULSE paddles, brushed-steel band,
-                     bowl seat recess, center drive spigot with 2 bayonet pins
+                     threaded bowl seat (female, 1.8 mm pitch, right-hand)
   blade  black PETG   S-blade with tall hub; slides onto the bowl's center post
-  bowl   gray PETG    translucent work bowl with handle and center post; bayonet
-                     socket underneath twists onto the base (60 deg turn)
+  bowl   gray PETG    translucent work bowl with handle and center post; threaded
+                     foot screws into the base (~2 turns, clockwise to tighten)
   lid    gray PETG    lid + wide feed tube; press-fits into the bowl rim
 
 Proportions are measured off Eric's front-view product photo (815 px tall ->
@@ -39,7 +39,6 @@ CLR = 0.3         # radial clearance for sliding / twisting fits
 # ---------------------------------------------------------------- base ------
 BASE_W, BASE_D, BASE_H = 25.7, 27.0, 18.4
 BASE_R = 2.0                      # vertical corner radius
-SEAT_DEPTH = 1.8                  # bowl bottom sits this deep in the base
 BTN_RECESS = 1.2                  # paddle area set back from front face
 BTN_ZONE_TOP = 4.9
 BAND_Z = (5.3, 14.5)              # brushed-steel band, proud by BAND_PROUD
@@ -48,23 +47,24 @@ LOGO_SIZE, LOGO_Z = 2.3, 9.4     # font size (mm) and baseline height of the rai
 LOGO_RAISE = 0.35
 
 # --------------------------------------------------------------- bowl -------
-BOWL_R, BOWL_WALL, BOWL_FLOOR, BOWL_H = 11.35, 1.0, 1.2, 19.3
+DROP = 2.6                        # v3: bowl extended down this much to carry the thread
+SEAT_DEPTH = DROP + 1.8           # threaded bowl bottom sits this deep in the base
+BOWL_R, BOWL_WALL, BOWL_FLOOR, BOWL_H = 11.35, 1.0, 1.2 + DROP, 19.3 + DROP
 BOWL_IR = BOWL_R - BOWL_WALL
 LIP_R = 11.65
-HUB_R, HUB_TOP = 3.6, 5.5         # solid hub that holds the socket
-POST_R, POST_TOP = 1.6, 16.5
+HUB_R, HUB_TOP = 3.6, 5.5 + DROP  # solid hub under the post (blade sleeve sits over it)
+POST_R, POST_TOP = 1.6, 15.3 + DROP
 
-# bayonet (base spigot = male, bowl socket = female)
-SPIG_R, SPIG_H = 1.8, 2.6
-PIN_OUT, PIN_W, PIN_Z = 2.6, 1.0, (1.6, 2.4)   # z measured from seat floor
-SOCK_R, SOCK_D = SPIG_R + CLR, 2.9
-SLOT_R, SLOT_W, SLOT_TOP = PIN_OUT + 0.3, PIN_W + 0.4, 2.65
-LOCK_DEG = 60.0
-HANDLE_DEG = 105.0                # bowl-frame angle; ends at back-right once locked
+# screw thread: bowl bottom = male, base seat = female (right-hand, tighten clockwise)
+THREAD_P, THREAD_D = 1.8, 0.6     # pitch, depth; 45-deg flanks so it prints upright cleanly
+THREAD_CREST = 0.2
+THREAD_LEN = BOWL_FLOOR           # threaded length on the bowl (= solid floor)
+THREAD_CLR = 0.3                  # radial clearance, PETG on PETG
+HANDLE_DEG = 45.0                 # back-right when screwed home
 
 # ---------------------------------------------------------------- lid -------
-PLUG_R, PLUG_H = BOWL_IR - 0.2, 1.5
-LID_TOP = 3.6
+PLUG_R, PLUG_H = BOWL_IR - 0.1, 3.5   # v3: 2 mm deeper, 0.1 mm radial = friction fit
+LID_TOP = PLUG_H + 2.1
 TUBE_L, TUBE_W, TUBE_H = 14.7, 8.0, 11.5
 TUBE_Y = 1.0
 FLANGE_GROW, FLANGE_T = 0.55, 0.5
@@ -145,6 +145,38 @@ def logo(text, size, y_face, z_base):
     return m
 
 
+def thread_section(r_root, seg=180):
+    """Cross-section of a V thread at z=0 (root radius r_root); extrude with twist for the helix."""
+    d, P, crest = THREAD_D, THREAD_P, THREAD_CREST
+    flank = d                         # 45-deg flanks: axial run = depth
+    def prof(t):                      # tooth height vs axial position within one pitch
+        t %= P
+        if t < flank:
+            return d * t / flank
+        if t < flank + crest:
+            return d
+        if t < 2 * flank + crest:
+            return d * (2 * flank + crest - t) / flank
+        return 0.0
+    pts = []
+    for i in range(seg):
+        a = 2 * math.pi * i / seg
+        r = r_root + prof(-P * a / (2 * math.pi))
+        pts.append((r * math.cos(a), r * math.sin(a)))
+    return CrossSection([pts])
+
+
+def thread(r_root, z0, length, z_ref=0.0):
+    """Right-hand helical thread solid (root disc + teeth) from z0 to z0+length.
+
+    The helix phase is measured from z_ref, so a female thread cut with z_ref = seat height
+    meshes with a male thread built at z_ref = 0 when the bowl sits home unrotated."""
+    n = max(8, int(length / THREAD_P * 96))
+    m = Manifold.extrude(thread_section(r_root), length, n_divisions=n,
+                         twist_degrees=360.0 * length / THREAD_P)
+    return m.rotate((0, 0, 360.0 * (z0 - z_ref) / THREAD_P)).translate((0, 0, z0))
+
+
 def to_trimesh(m: Manifold) -> trimesh.Trimesh:
     mesh = m.to_mesh()
     return trimesh.Trimesh(np.asarray(mesh.vert_properties)[:, :3],
@@ -163,8 +195,8 @@ def make_base() -> Manifold:
                                               (BASE_D + 2 * BAND_PROUD) / BASE_D)
                                    ).translate((0, 0, BAND_Z[0]))
     body = body + band
-    # softened top edge: 0.6 mm 45-deg chamfer all round
-    ch = 0.6
+    # softened top edge: 0.4 mm 45-deg chamfer all round
+    ch = 0.4
     top_cut = Manifold.extrude(rounded_rect(BASE_W + 4, BASE_D + 4, BASE_R), ch + 1) - \
         Manifold.extrude(rounded_rect(BASE_W, BASE_D, BASE_R), ch,
                          scale_top=((BASE_W - 2 * ch) / BASE_W, (BASE_D - 2 * ch) / BASE_D))
@@ -185,36 +217,40 @@ def make_base() -> Manifold:
                                 (yf + BTN_RECESS + 0.05, 4.4), (y_out, 4.4)], x0, x1)
         body = body - prism_yz([(y_out - 0.1, 3.55), (y_out + 0.25, 3.75), (y_out - 0.1, 3.95)],
                                x0 + 0.6, x1 - 0.6)   # V finger groove
-    # bowl seat
+    # threaded bowl seat (female): male thread grown by THREAD_CLR, run past both ends
     seat_z = BASE_H - SEAT_DEPTH
-    body = body - cyl(BOWL_R + 0.3, seat_z, BASE_H + 1)
-    # drive spigot + bayonet pins
-    body = body + cyl(SPIG_R, seat_z - 0.01, seat_z + SPIG_H - 0.3) \
-                + cyl(SPIG_R, seat_z + SPIG_H - 0.3, seat_z + SPIG_H, r1=SPIG_R - 0.3)
-    for ang in (0, 180):
-        pin = prism_uz([(SPIG_R - 0.3, seat_z + PIN_Z[0] - (PIN_OUT - SPIG_R)),
-                        (PIN_OUT, seat_z + PIN_Z[0]), (PIN_OUT, seat_z + PIN_Z[1]),
-                        (SPIG_R - 0.3, seat_z + PIN_Z[1])], PIN_W / 2, 0)
-        body = body + pin.rotate((0, 0, ang))
+    r_root_f = BOWL_R - THREAD_D + THREAD_CLR
+    body = body - cyl(r_root_f + 0.01, seat_z, BASE_H + 1)
+    body = body - thread(r_root_f, seat_z - THREAD_P, SEAT_DEPTH + 2 * THREAD_P, z_ref=seat_z)
+    # clear the bowl's 45-deg thread run-out collar (offset by the clearance), then a plain
+    # bore to the top (the bowl's chamfered foot is the lead-in)
+    off = THREAD_CLR * math.sqrt(2)
+    z_col = seat_z + THREAD_LEN - THREAD_D
+    body = body - cyl(BOWL_R - THREAD_D + off, z_col, z_col + THREAD_D, r1=BOWL_R + off)
+    body = body - cyl(BOWL_R + off, z_col + THREAD_D - 0.01, BASE_H + 0.01)
     return body
 
 
 def make_bowl() -> Manifold:
-    shell = revolve([(0, 0), (BOWL_R, 0), (BOWL_R, 18.0), (LIP_R, 18.3), (LIP_R, BOWL_H),
+    shell = revolve([(0, THREAD_LEN), (BOWL_R, THREAD_LEN), (BOWL_R, 18.0 + DROP),
+                     (LIP_R, 18.3 + DROP), (LIP_R, BOWL_H),
                      (BOWL_IR, BOWL_H), (BOWL_IR, BOWL_FLOOR), (0, BOWL_FLOOR)])
-    hub = revolve([(0, 0), (HUB_R, 0), (HUB_R, HUB_TOP), (POST_R, HUB_TOP + HUB_R - POST_R),
+    hub = revolve([(0, BOWL_FLOOR - 0.01), (HUB_R, BOWL_FLOOR - 0.01), (HUB_R, HUB_TOP),
+                   (POST_R, HUB_TOP + HUB_R - POST_R),
                    (POST_R, POST_TOP - 0.4), (POST_R - 0.4, POST_TOP), (0, POST_TOP)])
-    bowl = shell + hub
-    # bayonet socket: bore with 45-deg pointed ceiling, two entry slots, 60-deg lock channel
-    sock = revolve([(0, -1), (SOCK_R, -1), (SOCK_R, SOCK_D), (0, SOCK_D + SOCK_R)])
-    for ang in (0, 180):
-        sock = sock + box(0, SLOT_R, -SLOT_W / 2, SLOT_W / 2, -1, SLOT_TOP).rotate((0, 0, ang))
-        sock = sock + sector(SLOT_R, PIN_Z[0] - (PIN_OUT - SOCK_R) - 0.15, SLOT_TOP, ang - 16, ang + LOCK_DEG + 16)
-    bowl = bowl - sock
+    # threaded foot (male), with a 45-deg lead-in chamfer at the bottom
+    foot = thread(BOWL_R - THREAD_D, 0, THREAD_LEN)
+    lead = revolve([(0, -0.01), (BOWL_R - THREAD_D - 0.01, -0.01), (BOWL_R + 0.1, THREAD_D + 0.1),
+                    (BOWL_R + 1, THREAD_D + 0.1), (BOWL_R + 1, THREAD_LEN + 1), (0, THREAD_LEN + 1)])
+    foot = foot ^ lead
+    # 45-deg collar where the thread runs out under the wall (no flat overhang)
+    collar = cyl(BOWL_R - THREAD_D, THREAD_LEN - THREAD_D, THREAD_LEN, r1=BOWL_R)
+    bowl = shell + hub + foot + collar
     # handle (lower strut rises at 45 deg so it prints without support)
-    handle = prism_uz([(BOWL_R - 0.35, 3.0), (15.0, 7.0), (15.0, 17.5), (BOWL_R - 0.35, 17.5),
-                       (BOWL_R - 0.35, 16.0), (13.5, 16.0), (13.5, 7.6), (BOWL_R - 0.35, 5.1)],
-                      1.25, HANDLE_DEG)
+    hz = [(u, z + DROP) for u, z in [(BOWL_R - 0.35, 3.0), (15.0, 7.0), (15.0, 17.5),
+                                      (BOWL_R - 0.35, 17.5), (BOWL_R - 0.35, 16.0), (13.5, 16.0),
+                                      (13.5, 7.6), (BOWL_R - 0.35, 5.1)]]
+    handle = prism_uz(hz, 1.25, HANDLE_DEG)
     return bowl + handle
 
 
@@ -246,7 +282,7 @@ def make_blade() -> Manifold:
 
 
 def make_lid() -> Manifold:
-    lid = revolve([(0, 0), (PLUG_R, 0), (PLUG_R, PLUG_H), (BOWL_IR, PLUG_H),
+    lid = revolve([(0, 0), (PLUG_R - 0.4, 0), (PLUG_R, 0.4), (PLUG_R, PLUG_H), (BOWL_IR, PLUG_H),
                    (LIP_R, PLUG_H + (LIP_R - BOWL_IR)), (LIP_R, LID_TOP - 0.4),
                    (LIP_R - 0.4, LID_TOP), (0, LID_TOP)])
     tube = Manifold.extrude(stadium(TUBE_L, TUBE_W), TUBE_H).translate((0, TUBE_Y, LID_TOP - 0.01))
@@ -285,11 +321,11 @@ def main():
         tm.export(HERE / f"{name}.stl")
         meshes[name] = tm
 
-    # assembled preview (bowl locked = rotated -LOCK_DEG)
+    # assembled preview (bowl screwed home)
     seat_z = BASE_H - SEAT_DEPTH
     asm = {
         "base": parts["base"],
-        "bowl": parts["bowl"].rotate((0, 0, -LOCK_DEG)).translate((0, 0, seat_z)),
+        "bowl": parts["bowl"].translate((0, 0, seat_z)),
         "blade": parts["blade"].translate((0, 0, seat_z + BOWL_FLOOR)),
         "lid": parts["lid"].translate((0, 0, seat_z + BOWL_H - PLUG_H)),
     }
