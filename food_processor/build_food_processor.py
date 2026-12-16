@@ -3,10 +3,12 @@
 Four parts, two filaments:
   base   black PETG   motor base, ON / OFF-PULSE paddles, brushed-steel band,
                      threaded bowl seat (female, 1.8 mm pitch, right-hand)
+  logo   gray PETG    raised "Cuisinart" letters, a second part inside the base object
   blade  black PETG   S-blade with tall hub; slides onto the bowl's center post
   bowl   gray PETG    translucent work bowl with handle and center post; threaded
                      foot screws into the base (~2 turns, clockwise to tighten)
-  lid    gray PETG    lid + wide feed tube; press-fits into the bowl rim
+  lid    gray PETG    lid + wide feed tube; press-fits into the bowl rim. Built as
+                     lid_1/2/3 with rising crush-rib interference (number under each)
 
 Proportions are measured off Eric's front-view product photo (815 px tall ->
 50 mm, so 1 px = 0.0613 mm).
@@ -16,8 +18,9 @@ modelled in its print orientation (upright, flat bottom on the bed) and needs
 no supports: overhangs are chamfered at 45 deg or are short bridges.
 
 Run:  python food_processor/build_food_processor.py
-Out:  food_processor/{base,blade,bowl,lid}.stl, food_processor.3mf (2 AMS slots),
-      assembled.stl (preview only)
+Out:  food_processor/{base,logo,blade,bowl,lid_1,lid_2,lid_3}.stl, food_processor.3mf
+      (2 filament slots), assembled.stl (preview only). For Eric's X2D project files run
+      x2d_project.py afterwards.
 """
 from __future__ import annotations
 
@@ -46,6 +49,10 @@ BAND_PROUD = 0.35
 # v4: 2.3 mm text raised 0.35 printed as squiggles -> fill the band width and raise 0.7 mm
 LOGO_WIDTH, LOGO_ZC = 20.5, 9.9   # logo width (mm) and vertical centre on the steel band
 LOGO_RAISE = 0.7                  # underside stepped back at 45 deg so letters print cleanly
+# v5: letters are their own part in translucent gray PETG (slot 1), sunk LOGO_INSET into the
+# black band for colour depth. The 45-deg ramps under each letter stay black (part of the base),
+# so from the front the gray letters keep their true shape.
+LOGO_INSET = 0.8
 
 # --------------------------------------------------------------- bowl -------
 DROP = 2.6                        # v3: bowl extended down this much to carry the thread
@@ -69,6 +76,10 @@ PLUG_H = 3.5
 # overlap the bowl wall by RIB_INTERF and shave/compress on insertion (lid still seats flush)
 PLUG_R = BOWL_IR - 0.15
 RIB_N, RIB_W, RIB_INTERF = 8, 0.8, 0.2
+# v5: print three lids with stepped rib interference so one fits first time. The number is
+# recessed into each lid's underside. Try 1 first, then 2, then 3: keep the first that holds.
+LID_FITS = {1: 0.10, 2: 0.20, 3: 0.30}
+LABEL_H, LABEL_DEPTH = 6.0, 0.44  # numeral height and recess depth on the lid underside
 LID_TOP = PLUG_H + 2.1
 TUBE_L, TUBE_W, TUBE_H = 14.7, 8.0, 11.5
 TUBE_Y = 1.0
@@ -125,11 +136,8 @@ def sector(r, z0, z1, a0, a1, steps=24):
     return Manifold.extrude(CrossSection([pts]), z1 - z0).translate((0, 0, z0))
 
 
-def logo(text, width, y_face, z_centre):
-    """Raised bold text on a front (-Y facing) face, scaled to `width`, centred on X and z_centre.
-
-    Built as LOGO_RAISE/0.1 stacked copies, each 0.1 mm shallower and 0.1 mm lower, so every
-    downward-facing edge of a letter is a 45-deg ramp back into the wall (no droopy overhangs)."""
+def text_xs(text, width=None, height=None) -> CrossSection:
+    """Bold text outline as a CrossSection centred on the origin, scaled to width or height."""
     from matplotlib.font_manager import FontProperties
     from matplotlib.textpath import TextPath
     from shapely.geometry import Polygon
@@ -146,17 +154,31 @@ def logo(text, width, y_face, z_centre):
         contours += [list(h.coords)[:-1] for h in poly.interiors]
     xs = CrossSection(contours)
     x0, y0, x1, y1 = xs.bounds()
-    k = width / (x1 - x0)
-    xs = xs.translate((-(x0 + x1) / 2, -(y0 + y1) / 2)).scale((k, k))
+    k = width / (x1 - x0) if width else height / (y1 - y0)
+    return xs.translate((-(x0 + x1) / 2, -(y0 + y1) / 2)).scale((k, k))
+
+
+def logo(text, width, y_face, z_centre):
+    """Raised bold text on a front (-Y facing) face: returns (letters, ramps).
+
+    letters: the true glyphs, from LOGO_INSET inside the face to LOGO_RAISE proud of it (gray part).
+    ramps:   stacked copies, each 0.1 mm shallower and 0.1 mm lower, minus the letters, so every
+             downward-facing letter edge sits on a 45-deg black ramp (no droopy overhangs)."""
+    xs = text_xs(text, width=width)
+
+    def place(m, y_start):
+        # text-x -> X, text-y -> Z, extrude -> -Y (out of the face), starting at y_start
+        return m.transform(np.array([[1, 0, 0, 0], [0, 0, -1, y_start], [0, 1, 0, z_centre]], float))
+
+    letters = place(Manifold.extrude(xs, LOGO_INSET + LOGO_RAISE), y_face + LOGO_INSET)
     steps = max(1, int(round(LOGO_RAISE / 0.1)))
-    m = None
-    for i in range(steps):
+    ramps = None
+    for i in range(1, steps):
         depth = LOGO_RAISE * (1 - i / steps)
         drop = LOGO_RAISE * i / steps
-        layer = Manifold.extrude(xs.translate((0, -drop)), depth + 0.1)
-        m = layer if m is None else m + layer
-    # map text-x -> X, text-y -> Z, extrude -> -Y (out of the face)
-    return m.transform(np.array([[1, 0, 0, 0], [0, 0, -1, y_face + 0.1], [0, 1, 0, z_centre]], float))
+        layer = place(Manifold.extrude(xs.translate((0, -drop)), depth + 0.1), y_face + 0.1)
+        ramps = layer if ramps is None else ramps + layer
+    return letters, ramps - letters
 
 
 def thread_section(r_root, seg=180):
@@ -198,7 +220,8 @@ def to_trimesh(m: Manifold) -> trimesh.Trimesh:
 
 
 # ----------------------------------------------------------------- parts ----
-def make_base() -> Manifold:
+def make_base() -> tuple[Manifold, Manifold]:
+    """Returns (black base body, gray logo letters)."""
     body = Manifold.extrude(rounded_rect(BASE_W, BASE_D, BASE_R), BASE_H)
     # brushed-steel band wrapping all four sides
     band_xs = rounded_rect(BASE_W + 2 * BAND_PROUD, BASE_D + 2 * BAND_PROUD, BASE_R + BAND_PROUD)
@@ -215,8 +238,9 @@ def make_base() -> Manifold:
         Manifold.extrude(rounded_rect(BASE_W, BASE_D, BASE_R), ch,
                          scale_top=((BASE_W - 2 * ch) / BASE_W, (BASE_D - 2 * ch) / BASE_D))
     body = body - top_cut.translate((0, 0, BASE_H - ch))
-    # raised logo on the front of the steel band
-    body = body + logo("Cuisinart", LOGO_WIDTH, -BASE_D / 2 - BAND_PROUD, LOGO_ZC)
+    # raised logo on the front of the steel band: gray letters sit in a pocket, black ramps under them
+    letters, ramps = logo("Cuisinart", LOGO_WIDTH, -BASE_D / 2 - BAND_PROUD, LOGO_ZC)
+    body = body + ramps - letters
     # set-back paddle zone at the bottom front, 45-deg chamfer into the band
     yf = -BASE_D / 2
     cut = prism_yz([(yf - 2, -1), (yf + BTN_RECESS, -1),
@@ -242,7 +266,7 @@ def make_base() -> Manifold:
     z_col = seat_z + THREAD_LEN - THREAD_D
     body = body - cyl(BOWL_R - THREAD_D + off, z_col, z_col + THREAD_D, r1=BOWL_R + off)
     body = body - cyl(BOWL_R + off, z_col + THREAD_D - 0.01, BASE_H + 0.01)
-    return body
+    return body, letters
 
 
 def make_bowl() -> Manifold:
@@ -295,12 +319,12 @@ def make_blade() -> Manifold:
     return (outer + arms) - bore
 
 
-def make_lid() -> Manifold:
+def make_lid(interf=RIB_INTERF, label=None) -> Manifold:
     lid = revolve([(0, 0), (PLUG_R - 0.4, 0), (PLUG_R, 0.4), (PLUG_R, PLUG_H), (BOWL_IR, PLUG_H),
                    (LIP_R, PLUG_H + (LIP_R - BOWL_IR)), (LIP_R, LID_TOP - 0.4),
                    (LIP_R - 0.4, LID_TOP), (0, LID_TOP)])
     # crush ribs with a 45-deg lead-in at the bottom
-    r_out = BOWL_IR + RIB_INTERF
+    r_out = BOWL_IR + interf
     rib = [(PLUG_R - 0.05, 0.4), (r_out, 0.4 + r_out - PLUG_R), (r_out, PLUG_H),
            (PLUG_R - 0.05, PLUG_H)]
     for k in range(RIB_N):
@@ -323,12 +347,19 @@ def make_lid() -> Manifold:
     # large pusher outline + small pusher tube on top
     lid = lid - Manifold.extrude(stadium(TUBE_L - 2.2, TUBE_W - 2.2), 1).translate((0, TUBE_Y, ztop - 0.4))
     lid = lid - cyl(1.5, ztop - 2.5, ztop + 1).translate((3.0, TUBE_Y, 0))
+    if label is not None:
+        # recessed numeral on the underside, mirrored so it reads when the lid is flipped over
+        num = text_xs(str(label), height=LABEL_H).mirror((1, 0))
+        lid = lid - Manifold.extrude(num, LABEL_DEPTH + 0.01).translate((0, 0, -0.01))
     return lid
 
 
 # ------------------------------------------------------------------ build ----
 def main():
-    parts = {"base": make_base(), "bowl": make_bowl(), "blade": make_blade(), "lid": make_lid()}
+    base, letters = make_base()
+    parts = {"base": base, "logo": letters, "bowl": make_bowl(), "blade": make_blade()}
+    for n, interf in LID_FITS.items():
+        parts[f"lid_{n}"] = make_lid(interf, label=n)
     meshes = {}
     for name, m in parts.items():
         tm = to_trimesh(m)
@@ -340,14 +371,16 @@ def main():
               f"bodies {len(m.decompose())}")
         tm.export(HERE / f"{name}.stl")
         meshes[name] = tm
+    assert (parts["base"] ^ parts["logo"]).volume() < 1e-3, "logo overlaps the base body"
 
-    # assembled preview (bowl screwed home)
+    # assembled preview (bowl screwed home, middle lid)
     seat_z = BASE_H - SEAT_DEPTH
     asm = {
         "base": parts["base"],
+        "logo": parts["logo"],
         "bowl": parts["bowl"].translate((0, 0, seat_z)),
         "blade": parts["blade"].translate((0, 0, seat_z + BOWL_FLOOR)),
-        "lid": parts["lid"].translate((0, 0, seat_z + BOWL_H - PLUG_H)),
+        "lid": parts["lid_2"].translate((0, 0, seat_z + BOWL_H - PLUG_H)),
     }
     whole = trimesh.util.concatenate([to_trimesh(m) for m in asm.values()])
     whole.export(HERE / "assembled.stl")
@@ -355,14 +388,16 @@ def main():
     for k, m in asm.items():
         to_trimesh(m).export(Path(tempfile.gettempdir()) / f"fp_asm_{k}.stl")  # for renders
 
-    # One plate, two AMS slots: slot 1 = translucent gray PETG, slot 2 = black matte PETG.
+    # One plate, two filaments: slot 1 = translucent gray PETG, slot 2 = black matte PETG.
+    # The gray logo is a second part inside the base object.
     from multipart import ColoredModel
-    layout = {"base": (-20, -20), "blade": (20, -20), "bowl": (-20, 20), "lid": (20, 20)}
     cm = ColoredModel(palette=["#B0B5BA", "#0A0A0A"])
-    for name, (dx, dy) in layout.items():
-        tm = meshes[name].copy()
-        tm.apply_translation((dx, dy, 0))
-        cm.add(name, tm, slot=1 if name in ("bowl", "lid") else 2)
+    cm.add("base", meshes["base"], slot=2, group="base")
+    cm.add("logo", meshes["logo"], slot=1, group="base")
+    cm.add("blade", meshes["blade"], slot=2)
+    cm.add("bowl", meshes["bowl"], slot=1)
+    for n in LID_FITS:
+        cm.add(f"lid_{n}", meshes[f"lid_{n}"], slot=1)
     cm.write(HERE / "food_processor.3mf")
     print("wrote food_processor.3mf")
 

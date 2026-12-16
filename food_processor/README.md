@@ -5,12 +5,13 @@ Proportions were measured off a front-view product photo (1 px = 0.0613 mm).
 
 | Part  | Filament (slot)          | Notes |
 |-------|--------------------------|-------|
-| base  | black matte PETG            | raised logo, chamfered top edge, ON / OFF-PULSE paddles, raised "brushed steel" band, threaded bowl seat |
+| base  | black matte PETG            | chamfered top edge, ON / OFF-PULSE paddles, raised "brushed steel" band, threaded bowl seat |
+| logo  | translucent gray PETG | raised "Cuisinart" letters, a second part inside the base object |
 | blade | black matte PETG            | S-blade + tall hub, slides onto the bowl's center post |
 | bowl  | translucent gray PETG | handle, center post, threaded foot that screws into the base |
-| lid   | translucent gray PETG | lid + wide feed tube with pusher detail, front latch tab, 3.5 mm friction-fit plug into the bowl rim |
+| lid_1/2/3 | translucent gray PETG | lid + wide feed tube with pusher detail, front latch tab, 3.5 mm plug with crush ribs; the three differ only in rib interference |
 
-Assembly: drop the blade onto the bowl post, push the lid in (friction fit), then screw the
+Assembly: drop the blade onto the bowl post, push a lid in (friction fit), then screw the
 bowl into the base clockwise (about 2 turns, right-hand 1.8 mm pitch, 45-deg flanks) until the
 handle sits at the back-right.
 
@@ -23,15 +24,24 @@ v4 (2026-12-16, after the v3 print): the 2.3 mm logo printed as squiggles, so it
 (20.5 mm wide, ~3.8 mm font) and is raised 0.7 mm with a 45-deg stepped underside. The lid was still
 loose, so the plug is a 0.15 mm slip fit carrying 8 crush ribs that overlap the bowl wall by 0.2 mm.
 
-`food_processor_x2d.3mf` is the same four parts dropped into Eric's own Bambu Studio X2D project
-(`x2d_project_swap.py`), so it opens ready to slice. `food_processor_x2d_reprint_base_lid.3mf` is
-just the two parts that changed in v4.
+v5 (2026-12-16): the logo is printed in translucent gray: the letters are their own part, sunk
+0.8 mm into the band and raised 0.7 mm, while the 45-deg ramps under them stay black so the gray
+letters keep their true shape from the front. The X2D project files switch the plate to
+"0.12mm High Quality @BBL X2D" (Studio's prime tower needs one layer height for every object on a
+two-nozzle plate, so the lids go 0.12 too). To get the lid right in one print there are three
+lids with 0.10 / 0.20 / 0.30 mm rib interference, numbered on the underside: try 1, then 2, then 3,
+and keep the first that holds when the bowl is tipped over (don't force a tight one, the bowl rim
+is only 1 mm thick).
+
+`food_processor_x2d.3mf` (every part) and `food_processor_x2d_reprint_base_lid.3mf` (base + gray
+logo and the three lids; the v3 bowl and blade are fine) are built by `x2d_project.py` from a
+Studio-saved X2D project, so they keep Eric's printer, PETG filaments and AMS mapping.
 
 Every part prints upright as modelled, no supports (45 deg chamfers / short bridges).
-Thread clearance is `THREAD_CLR` (0.3 mm); lid grip is `RIB_INTERF` (0.2 mm).
+Thread clearance is `THREAD_CLR` (0.3 mm); lid grip is `LID_FITS` (rib interference per lid).
 
 
-Files: `build_food_processor.py` -> `base/bowl/blade/lid.stl`, `food_processor.3mf` (one plate,
+Files: `build_food_processor.py` -> `base/logo/bowl/blade/lid_1/lid_2/lid_3.stl`, `food_processor.3mf` (one plate,
 slot 1 = translucent gray PETG, slot 2 = black matte PETG, via `../multipart.py`),
 `assembled.stl` (preview only), `preview.png`.
 
