@@ -2,6 +2,27 @@
 
 ## STATUS (evergreen — read this first if resuming in a new session)
 
+> **2026-12-16 (session 5): THREAD VARIANTS PRE-BUILT + STRENGTH CHECK.**
+> Overnight test print (Eric, X2D): `test_ports_L7.stl` (z62-116 slice, both L3
+> ports, pour test) + `thread_ladder_coupon.stl` on one plate (`test_ports_L7.3mf`).
+> `rebuild_L7.py C [C ...]` = one command: `phase_solid_split_L7.py` (THREAD_CLR=C,
+> thread_ladder's trapezoid profile: male crest 40%, female groove 52%) ->
+> `phase_port_scoop_L7.py` -> `phase_hanging_L7.py`, in `build_L7_clrC/`, then
+> checks closed meshes, body/cap collision 0, SEALED (96.4ml), and the closest
+> plug-to-ring approach. Built all three: 0.30 / 0.40 / 0.50 -> min gap 0.296 /
+> 0.376 / 0.438mm (old 0.25 symmetric thread: 0.096mm at the flanks). Radial
+> engagement = 0.8 - C (0.5 / 0.4 / 0.3mm). Cap is identical for all three.
+> Print files: `build_L7_clrC/body_L7_clrC.stl` + `cap_L7.stl`. Coupon ring with
+> 1 notch = 0.30, 2 = 0.40, 3 = 0.50. Coupon is O14.4 (pre-widening), building
+> O18.7, same pitch/depth/profile; if two rings feel close, take the looser.
+> Rebuilt body = the session-4 file except the thread ring, plus a 0.09mm sliver
+> (9mm3) on the inside of the z8-34 cavity wall (library-version noise, harmless).
+> Strength: see HANGING.md "Level 7 strength check". Short version: the hanging
+> load no longer passes through the threads, and worst-case stresses are 0.1-0.8
+> MPa across layers at 32 N on ONE lug; the cord/wire is now the weak link.
+> NEXT: read the overnight results (pour/spill test, which coupon ring spins
+> free), pick the matching build, user gate -> freeze level 7.
+>
 > **2026-12-15 (session 4): LEVEL 7 BUILT — BIGGER SEED MOUTHS + NEW HANGING
 > LUGS — AWAITING USER GATE.** Field report: a printed feeder (the OLDER narrow
 > body with the 2026-09-04 tabs, not level 6) split/broke while hanging from a

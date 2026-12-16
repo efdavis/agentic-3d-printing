@@ -92,3 +92,34 @@ it in two small PIERCED TABS (option 2's tab doing option 1's job):
 
 Fallback if the tabs are rejected at the gate: 2.4mm blind sockets
 (weaker retention) or a visible Ø6 boss to regain depth.
+
+## Level 7 strength check (2026-12-16)
+
+Lugs from `phase_hanging_L7.py` (replace the tabs above): +/-X, top z141,
+10 wide x 9 proud x 15 tall, horizontal O5 teardrop hole 4.5mm off the
+face with 1mm flared ends. About 2mm of plastic outboard and inboard of
+the hole and about 4mm above it (teardrop point z137.0, top z141).
+
+Weight, full, 100% infill: body 118.8cm3 + cap 34.2cm3 of PETG (1.27 g/cm3)
+= ~195g, plus 96ml of seed (~40-60g) = ~250g. Design load: 32 N on ONE
+lug (650g x 5 for gusts/squirrel jumps; about 13x the feeder's weight).
+
+| Load path | Area / section | Stress | Direction |
+|---|---|---|---|
+| Body walls below the lugs (min section z92.5, through L3 ports) | 315 mm2 | 0.10 MPa | across layers |
+| Lug bridge over the hole, both ends held (span 5, 10 x 4) | Z = 26 mm3 | 0.8 MPa | along layers |
+| Same bridge as a pure cantilever (outer column cracked) | lever 4.5 | 5.5 MPa | along layers |
+| Outer column beside the hole (half the load) | 2 x 10 mm | 0.8 MPa | across layers |
+| Lug-to-wall joint (shear) | 10 x 15 mm | 0.2 MPa | along layers |
+
+Section scan (horizontal cuts every 0.5mm, z9-152): min 568 mm2 in z9-44,
+405 in z44-72, 315 at z92.5, 379 in z126-152. Even a poor PETG layer bond
+(~5 MPa) leaves more than 6x margin at a load already 5x the design weight.
+The thread ring (z143-152) sits ABOVE the lugs, so hanging puts no load on
+the threads at all; they only hold the cap down.
+
+Field failure (2026-12-15, older narrow body, pieces lost): the numbers say
+bulk plastic strength was never close. The likely culprits are local: the
+old tabs had ~0.9mm of plastic outside a sharp-edged O2.6 hole (a cord saws
+through that), or the cord itself. Hang L7 from stainless or coated steel
+wire (up to ~4mm fits the O5 hole), not string or nylon cord.
