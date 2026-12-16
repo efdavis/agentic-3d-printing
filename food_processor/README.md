@@ -19,11 +19,16 @@ the base on a full-diameter thread (0.3 mm radial clearance, PETG). Lid plug is 
 0.1 mm radial clearance for a friction fit. Checked by sweeping the bowl down the helix into the
 base (zero overlap at every step) and by an overhang audit.
 
+v4 (2026-12-16, after the v3 print): the 2.3 mm logo printed as squiggles, so it now fills the band
+(20.5 mm wide, ~3.8 mm font) and is raised 0.7 mm with a 45-deg stepped underside. The lid was still
+loose, so the plug is a 0.15 mm slip fit carrying 8 crush ribs that overlap the bowl wall by 0.2 mm.
+
 `food_processor_x2d.3mf` is the same four parts dropped into Eric's own Bambu Studio X2D project
-(both PETGs on the main nozzle via AMS), so it opens ready to slice.
+(`x2d_project_swap.py`), so it opens ready to slice. `food_processor_x2d_reprint_base_lid.3mf` is
+just the two parts that changed in v4.
 
 Every part prints upright as modelled, no supports (45 deg chamfers / short bridges).
-Fits use 0.3 mm radial clearance; tune `CLR` if the twist is too tight or loose.
+Thread clearance is `THREAD_CLR` (0.3 mm); lid grip is `RIB_INTERF` (0.2 mm).
 
 
 Files: `build_food_processor.py` -> `base/bowl/blade/lid.stl`, `food_processor.3mf` (one plate,

@@ -43,8 +43,9 @@ BTN_RECESS = 1.2                  # paddle area set back from front face
 BTN_ZONE_TOP = 4.9
 BAND_Z = (5.3, 14.5)              # brushed-steel band, proud by BAND_PROUD
 BAND_PROUD = 0.35
-LOGO_SIZE, LOGO_Z = 2.3, 9.4     # font size (mm) and baseline height of the raised logo
-LOGO_RAISE = 0.35
+# v4: 2.3 mm text raised 0.35 printed as squiggles -> fill the band width and raise 0.7 mm
+LOGO_WIDTH, LOGO_ZC = 20.5, 9.9   # logo width (mm) and vertical centre on the steel band
+LOGO_RAISE = 0.7                  # underside stepped back at 45 deg so letters print cleanly
 
 # --------------------------------------------------------------- bowl -------
 DROP = 2.6                        # v3: bowl extended down this much to carry the thread
@@ -63,7 +64,11 @@ THREAD_CLR = 0.3                  # radial clearance, PETG on PETG
 HANDLE_DEG = 45.0                 # back-right when screwed home
 
 # ---------------------------------------------------------------- lid -------
-PLUG_R, PLUG_H = BOWL_IR - 0.1, 3.5   # v3: 2 mm deeper, 0.1 mm radial = friction fit
+PLUG_H = 3.5
+# v4: a plain plug at 0.1 mm clearance was too loose -> slip-fit plug + crush ribs that
+# overlap the bowl wall by RIB_INTERF and shave/compress on insertion (lid still seats flush)
+PLUG_R = BOWL_IR - 0.15
+RIB_N, RIB_W, RIB_INTERF = 8, 0.8, 0.2
 LID_TOP = PLUG_H + 2.1
 TUBE_L, TUBE_W, TUBE_H = 14.7, 8.0, 11.5
 TUBE_Y = 1.0
@@ -120,13 +125,16 @@ def sector(r, z0, z1, a0, a1, steps=24):
     return Manifold.extrude(CrossSection([pts]), z1 - z0).translate((0, 0, z0))
 
 
-def logo(text, size, y_face, z_base):
-    """Raised bold text on a front (-Y facing) face, centred on X."""
+def logo(text, width, y_face, z_centre):
+    """Raised bold text on a front (-Y facing) face, scaled to `width`, centred on X and z_centre.
+
+    Built as LOGO_RAISE/0.1 stacked copies, each 0.1 mm shallower and 0.1 mm lower, so every
+    downward-facing edge of a letter is a 45-deg ramp back into the wall (no droopy overhangs)."""
     from matplotlib.font_manager import FontProperties
     from matplotlib.textpath import TextPath
-    tp = TextPath((0, 0), text, size=size, prop=FontProperties(family="DejaVu Sans", weight="bold"))
     from shapely.geometry import Polygon
     from shapely.geometry.polygon import orient
+    tp = TextPath((0, 0), text, size=10, prop=FontProperties(family="DejaVu Sans", weight="bold"))
     shape = Polygon()
     for ring in tp.to_polygons():          # glyph outlines + counters: even-odd fill
         if len(ring) >= 3:
@@ -137,12 +145,18 @@ def logo(text, size, y_face, z_base):
         contours.append(list(poly.exterior.coords)[:-1])
         contours += [list(h.coords)[:-1] for h in poly.interiors]
     xs = CrossSection(contours)
-    (x0, y0), (x1, y1) = xs.bounds()[:2], xs.bounds()[2:]
-    xs = xs.translate((-(x0 + x1) / 2, 0))
-    m = Manifold.extrude(xs, LOGO_RAISE + 0.1)           # text in XY, raised along +Z
+    x0, y0, x1, y1 = xs.bounds()
+    k = width / (x1 - x0)
+    xs = xs.translate((-(x0 + x1) / 2, -(y0 + y1) / 2)).scale((k, k))
+    steps = max(1, int(round(LOGO_RAISE / 0.1)))
+    m = None
+    for i in range(steps):
+        depth = LOGO_RAISE * (1 - i / steps)
+        drop = LOGO_RAISE * i / steps
+        layer = Manifold.extrude(xs.translate((0, -drop)), depth + 0.1)
+        m = layer if m is None else m + layer
     # map text-x -> X, text-y -> Z, extrude -> -Y (out of the face)
-    m = m.transform(np.array([[1, 0, 0, 0], [0, 0, -1, y_face + 0.1], [0, 1, 0, z_base]], float))
-    return m
+    return m.transform(np.array([[1, 0, 0, 0], [0, 0, -1, y_face + 0.1], [0, 1, 0, z_centre]], float))
 
 
 def thread_section(r_root, seg=180):
@@ -202,7 +216,7 @@ def make_base() -> Manifold:
                          scale_top=((BASE_W - 2 * ch) / BASE_W, (BASE_D - 2 * ch) / BASE_D))
     body = body - top_cut.translate((0, 0, BASE_H - ch))
     # raised logo on the front of the steel band
-    body = body + logo("Cuisinart", LOGO_SIZE, -BASE_D / 2 - BAND_PROUD, LOGO_Z)
+    body = body + logo("Cuisinart", LOGO_WIDTH, -BASE_D / 2 - BAND_PROUD, LOGO_ZC)
     # set-back paddle zone at the bottom front, 45-deg chamfer into the band
     yf = -BASE_D / 2
     cut = prism_yz([(yf - 2, -1), (yf + BTN_RECESS, -1),
@@ -285,6 +299,12 @@ def make_lid() -> Manifold:
     lid = revolve([(0, 0), (PLUG_R - 0.4, 0), (PLUG_R, 0.4), (PLUG_R, PLUG_H), (BOWL_IR, PLUG_H),
                    (LIP_R, PLUG_H + (LIP_R - BOWL_IR)), (LIP_R, LID_TOP - 0.4),
                    (LIP_R - 0.4, LID_TOP), (0, LID_TOP)])
+    # crush ribs with a 45-deg lead-in at the bottom
+    r_out = BOWL_IR + RIB_INTERF
+    rib = [(PLUG_R - 0.05, 0.4), (r_out, 0.4 + r_out - PLUG_R), (r_out, PLUG_H),
+           (PLUG_R - 0.05, PLUG_H)]
+    for k in range(RIB_N):
+        lid = lid + prism_uz(rib, RIB_W / 2, 360.0 * k / RIB_N + 22.5)
     tube = Manifold.extrude(stadium(TUBE_L, TUBE_W), TUBE_H).translate((0, TUBE_Y, LID_TOP - 0.01))
     ztop = LID_TOP + TUBE_H
     fl = stadium(TUBE_L + 2 * FLANGE_GROW, TUBE_W + 2 * FLANGE_GROW)
