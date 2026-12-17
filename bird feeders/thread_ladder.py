@@ -33,6 +33,15 @@ now cups: thread turned mouth-up on a solid O34 x 2.8mm base, so each ring's
 first layer is a full ~900mm2 disk like the plug's base, which always stuck.
 Screw the plug (nose down) into the cup from the top.
 Output: thread_ladder_coupon_v3.stl.
+
+v4 (2026-12-17): the REAL cause of every ring failure (v1, v2, v3): the plug's
+base disk ran z -3..0.5 while the rings started at z 0. The STL is one object,
+so Bambu Studio dropped its lowest point (the plug) onto the plate and the three
+rings started 3mm up in the air. They were printed onto nothing from layer ~25
+and became spaghetti by layer 29 (both v2 and v3 stopped at layer 29/xx). It was
+never adhesion. v4 lifts the plug so every part sits on z=0, and the script now
+asserts that each part touches the plate with a full first layer.
+Output: thread_ladder_coupon_v4.stl.
 """
 import numpy as np
 import trimesh
@@ -137,6 +146,9 @@ nose = cone_chamfer(CORE_R + DEPTH + 0.2, CORE_R - 0.8, 9.0, 10.6)
 # Cut what lies OUTSIDE the cone instead, so the nose gets a real chamfer.
 nose_cut = D(cyl(CORE_R + DEPTH + 2.0, 9.0, 10.7), nose)
 plug_asm = D(U([plug, base]), nose_cut)
+# v4: the base disk starts at z=-3. Lift the plug so it stands on z=0 like the
+# rings; otherwise the slicer drops the plug to the plate and the rings float.
+plug_asm.apply_translation((0, 0, -plug_asm.bounds[0, 2]))
 parts.append(plug_asm)
 
 # three rings, increasing clearance, rim notches 1..3
@@ -168,8 +180,22 @@ for i, clr in enumerate(CLEARANCES):
     parts.append(ring)
 
 out = U(parts)
-out.export("thread_ladder_coupon_v3.stl")
+
+# Plate check: the slicer treats this STL as ONE object and drops its lowest
+# point onto the plate, so every separate part must start at exactly z=0 and
+# have a real first layer, or it prints in mid-air.
+bodies = out.split(only_watertight=False)
+assert len(bodies) == len(CLEARANCES) + 1, f"expected {len(CLEARANCES) + 1} parts, got {len(bodies)}"
+for b in sorted(bodies, key=lambda m: m.bounds[0, 0]):
+    z_min = b.bounds[0, 2]
+    sec = b.section(plane_origin=(0, 0, 0.1), plane_normal=(0, 0, 1))
+    area = sec.to_2D()[0].area if sec is not None else 0.0
+    print(f"  part x={b.centroid[0]:6.1f}: z {z_min:.3f}..{b.bounds[1, 2]:.2f}, first layer {area:.0f} mm2")
+    assert abs(z_min) < 1e-6, f"part at x={b.centroid[0]:.1f} starts at z={z_min:.3f}, not on the plate"
+    assert area > 400, f"part at x={b.centroid[0]:.1f} has only {area:.0f} mm2 on the plate"
+
+out.export("thread_ladder_coupon_v4.stl")
 lo, hi = out.bounds
-print(f"thread_ladder_coupon_v3.stl: {len(out.faces)} faces, watertight={out.is_watertight}, "
+print(f"thread_ladder_coupon_v4.stl: {len(out.faces)} faces, watertight={out.is_watertight}, "
       f"size {hi[0]-lo[0]:.0f} x {hi[1]-lo[1]:.0f} x {hi[2]-lo[2]:.0f}mm")
 print("rings left->right: 1 notch = 0.30, 2 = 0.40, 3 = 0.50 per side")
