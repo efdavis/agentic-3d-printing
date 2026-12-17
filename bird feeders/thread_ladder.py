@@ -27,6 +27,12 @@ pre-widening O14.4), so the winning clearance transfers 1:1. Print with a
 forced outer brim. Also fixes v1's plug nose (a 0.2mm ring printed floating
 in mid-air above the plug) and its upside-down ring mouth chamfer (a flat
 ledge over the bore). Output: thread_ladder_coupon_v2.stl.
+
+v3 (2026-12-17): v2's flanged rings still came loose (plate washed). Rings are
+now cups: thread turned mouth-up on a solid O34 x 2.8mm base, so each ring's
+first layer is a full ~900mm2 disk like the plug's base, which always stuck.
+Screw the plug (nose down) into the cup from the top.
+Output: thread_ladder_coupon_v3.stl.
 """
 import numpy as np
 import trimesh
@@ -134,31 +140,36 @@ plug_asm = D(U([plug, base]), nose_cut)
 parts.append(plug_asm)
 
 # three rings, increasing clearance, rim notches 1..3
+# v3 (2026-12-17): the v2 flanged open rings still came loose on the X2D, while
+# the plug's solid base disk stuck every time. So each ring is now a CUP: the
+# threaded ring is turned over (180 deg about X: keeps the thread's hand) and
+# stands on a solid O34 base, so its whole footprint is one disk. The plug
+# screws in from the open top; the lead-in chamfer is at the top.
+RING_H = 10.0                     # thread height (plug sticks out 9.5 above its base)
 for i, clr in enumerate(CLEARANCES):
-    ring = threaded_tube(CORE_R + clr, DEPTH, PITCH, 9.0, STARTS, **FEM,
+    ring = threaded_tube(CORE_R + clr, DEPTH, PITCH, RING_H, STARTS, **FEM,
                          outer_r=RING_OUTER_R, female=True)
-    # v2 fix: v1's cone was upside down (narrow at the mouth, wide at z1), which
-    # left a flat 0.3mm ledge hanging over the bore at z1 (Studio's floating
-    # cantilever warning). Now a true 45-deg lead-in: widest at the mouth.
+    # 45-deg lead-in, widest at the mouth (v1 had this cone upside down)
     mouth = cone_chamfer(CORE_R + clr + DEPTH + 0.3, CORE_R + clr - 0.2,
                          -0.1, 1.2)
     ring = D(ring, mouth)
+    ring.apply_transform(tf.rotation_matrix(np.pi, [1, 0, 0]))   # mouth up
+    ring.apply_translation((0, 0, FLANGE_H + RING_H))           # z FLANGE_H..top
+    top = FLANGE_H + RING_H
+    base_disk = cyl(FLANGE_R, 0.0, FLANGE_H + 0.3)              # solid floor, overlaps the wall
+    ring = U([ring, base_disk])
     notches = []
     for k in range(i + 1):
         n = creation.box(extents=(1.6, 3.0, 1.6))
-        n.apply_translation((RING_OUTER_R - 0.4, -4.0 + 4.0 * k, 8.2))
+        n.apply_translation((RING_OUTER_R - 0.4, -4.0 + 4.0 * k, top - 0.7))
         notches.append(n)
-    ring = D(ring, U(notches)) if notches else ring
-    # v2 grip flange: annulus from inside the ring wall out to FLANGE_R, kept
-    # clear of the bore's mouth chamfer so the lead-in is unchanged
-    flange = D(cyl(FLANGE_R, 0.0, FLANGE_H), cyl(RING_OUTER_R - 0.6, -0.1, FLANGE_H + 0.1))
-    ring = U([ring, flange])
+    ring = D(ring, U(notches))
     ring.apply_translation((SPACING * (i + 1), 0, 0))
     parts.append(ring)
 
 out = U(parts)
-out.export("thread_ladder_coupon_v2.stl")
+out.export("thread_ladder_coupon_v3.stl")
 lo, hi = out.bounds
-print(f"thread_ladder_coupon_v2.stl: {len(out.faces)} faces, watertight={out.is_watertight}, "
+print(f"thread_ladder_coupon_v3.stl: {len(out.faces)} faces, watertight={out.is_watertight}, "
       f"size {hi[0]-lo[0]:.0f} x {hi[1]-lo[1]:.0f} x {hi[2]-lo[2]:.0f}mm")
 print("rings left->right: 1 notch = 0.30, 2 = 0.40, 3 = 0.50 per side")
