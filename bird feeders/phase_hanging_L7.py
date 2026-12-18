@@ -7,20 +7,21 @@ Input:  solid_body_L7.stl   Output: solid_body_L7_hang.stl
 Why: a printed feeder split and broke while hanging (2026-12, pieces lost). It
 hung from the 2026-09-04 tabs: 6 x 4.4 x 5mm, vertical O2.6 hole with only
 ~0.85mm of plastic around it, 3mm under the thread seam. A cord sawing on a
-0.85mm wall in the wind is the likeliest failure. This replaces them with:
+0.85mm wall in the wind is the likeliest failure. This replaces them with two
+LUGS on the +/-X side faces, centred on y=0, BELOW the internal thread ring
+(ring z143-152), far above the loaded centre of mass (~z60-90 with the cap), so
+the feeder hangs level. Hanging puts no load on the threads. The hole never
+touches the original wall (asserted): cavity and threads are untouched.
 
-- Two LUGS on the +/-X side faces, centred on y=0, BELOW the internal thread
-  ring (ring z143-152; lug top z141), still far above the loaded centre of
-  mass (~z60-90 with the cap), so the feeder hangs level.
-- Each lug 10mm wide (y) x 9mm proud x 15mm full-height, 45 deg chamfered
-  underside down to the wall (support-free upright). Root area on the wall
-  ~10 x 24mm vs the old 6 x 5mm.
-- Horizontal O5 TEARDROP hole (axis along y, 45 deg point up = support-free),
-  2mm of plastic on each side and 3mm above. Ends FLARED 1mm so a cord bends
-  over a bevel, not a sharp 90 deg edge. Fits paracord, braided line, or
-  <=4mm wire.
-- The hole never touches the original wall (asserted): cavity and threads are
-  untouched by construction.
+Shape history:
+- 2026-12-15 v1: 10 x 9 x 15mm block, 45 deg chamfered underside, O5 hole.
+- 2026-12-18 v2 (Eric: "smoother, more integrated to the tower"): rounded ear
+  (head hulled to a wall pad + blend skirt), O5 hole, 10.5mm proud.
+- 2026-12-18 v3 (Eric: "I'm just going to be feeding in string or a wire ...
+  reduce them"): same ear, smaller: O3 teardrop hole (string or wire up to
+  ~2.5mm), head 8.4 wide x 10 tall x 6 thick, 7.4mm proud, 9 x 18.5mm pad.
+  Teardrop = the 45 deg point lets the hole's roof print without supports.
+  Ends flared so a cord or wire bends over a bevel, not a sharp edge.
 """
 import numpy as np, trimesh
 from shapely.geometry import Point, Polygon
@@ -34,14 +35,13 @@ def to_tri(man):
 
 FACE = {+1: 13.86, -1: -16.02}   # measured outer side faces at y=0, z120-140 (min over z)
 EMBED = 0.8                      # how far the root pad sinks into the wall
-HOLE_R, HOLE_Z, HOLE_U = 2.5, 133.5, 4.5     # u = distance out from the face
-# 2026-12-18 v2 shape (Eric: "make these look better, smoother, more integrated to the tower"):
-# an EAR instead of a chamfered block. A rounded head (ellipse 12 wide x 14 tall, 8 thick, 2mm
-# rounded rim) around the cord hole is hulled to a 12 x 26.5mm pad on the wall, so it tapers into
-# the tower with flat flanks; a short 68 deg skirt round the root blends it into the wall.
-HEAD_A, HEAD_B, HEAD_T, HEAD_RIM = 6.0, 7.0, 8.0, 2.0   # semi-axes out/up, thickness, rim radius
-PAD_W, PAD_TOP, PAD_BOT = 12.0, 144.0, 117.5            # PAD_BOT sets the underside: ~51 deg
-SKIRT = 1.5                                             # root blend: extra width/height at the wall
+HOLE_R, HOLE_Z, HOLE_U = 1.5, 133.5, 3.2     # u = distance out from the face
+# EAR shape (v2 look, v3 size): a rounded head (ellipse 8.4 wide x 10 tall, 6 thick, 1.5mm
+# rounded rim) around the cord hole is hulled to a 9 x 18.5mm pad on the wall, so it tapers into
+# the tower with flat flanks; a short skirt round the root blends it into the wall.
+HEAD_A, HEAD_B, HEAD_T, HEAD_RIM = 4.2, 5.0, 6.0, 1.5   # semi-axes out/up, thickness, rim radius
+PAD_W, PAD_TOP, PAD_BOT = 9.0, 140.5, 122.0             # PAD_BOT sets the underside angle
+SKIRT = 1.0                                             # root blend: extra width/height at the wall
 MIN_OVERHANG_DEG = 45.0                                 # every downward face of the lug, upright
 
 def box(x0, x1, y0, y1, z0, z1):
@@ -73,7 +73,7 @@ def lug(side):
     body = ear + skirt
     u = lambda d: FACE[side] + side * d
     # teardrop hole along y (45 deg point up = support-free), ends flared ~40 deg so a cord or
-    # wire bends over a bevel, not a sharp edge (convex hull of rings at y = 0, +-3.5, +-5.8)
+    # wire bends over a bevel, not a sharp edge (convex hull of rings at y = 0, +-2.6, +-4.6)
     def ring(r, y):
         td = Point(u(HOLE_U), HOLE_Z).buffer(r, quad_segs=24).union(
             Polygon([(u(HOLE_U) - r / np.sqrt(2), HOLE_Z + r / np.sqrt(2)),
@@ -83,7 +83,7 @@ def lug(side):
         return np.column_stack([xy[:, 0], np.full(len(xy), y), xy[:, 1]])
     halves = []
     for s in (-1, 1):
-        pts3 = np.vstack([ring(HOLE_R, 0.0), ring(HOLE_R, s * 3.5), ring(HOLE_R + 1.8, s * 5.8)])
+        pts3 = np.vstack([ring(HOLE_R, 0.0), ring(HOLE_R, s * 2.6), ring(HOLE_R + 1.3, s * 4.6)])
         halves.append(to_man(trimesh.convex.convex_hull(pts3)))
     hole = halves[0] + halves[1]
     return body, hole

@@ -143,3 +143,28 @@ Sticks out 10.5mm (was 9). Before/after: `renders/lugs_before_after.png`.
 
 Rebuilt with `rebuild_L7.py 0.30`: closed, cap collision 0, sealed 96.4 ml,
 thread min gap 0.296 mm, all OK.
+
+## Lug v3: smaller ear for string or wire (2026-12-18)
+
+Eric: "I'm just going to be feeding in like string or a wire. I don't think
+they need to be that big ... reduce them". Same ear shape, scaled down:
+O3 teardrop hole (3.2mm out, z133.5; takes string or wire up to ~2.5mm,
+not paracord), head 8.4 wide x 10 tall ellipse, 6mm thick, 1.5mm rim, pad
+9 x 18.5mm, 1mm skirt. Sticks out 7.4mm (v2 10.5). Adds 1.2 cm3 (v2 2.9).
+Underside 47 deg at its flattest (asserted >= 45: no supports). The hole is
+a teardrop because the body prints upright, so the hole lies on its side:
+a round hole's roof would be flat-ish overhang; the 45 deg point prints clean.
+Before/after: `renders/lugs_v2_v3.png` (Mac only).
+
+| Load path (32 N on ONE lug, as above) | v2 ear | v3 small ear |
+|---|---|---|
+| Plastic above the teardrop tip | 3.5 x ~8 mm | 2.9 x ~5 mm, thickening toward the wall |
+| Bridge over the hole, both ends held | ~1.3 MPa | ~1.7 MPa |
+| Same, pure cantilever (outer side cracked) | ~9 MPa | ~12-14 MPa (still ~3x under PETG along layers) |
+| Column outside the hole (half the load) | 3.5 x 8 mm, 0.6 MPa | 2.7 x 5 mm, 1.2 MPa (across layers) |
+| Lug-to-wall joint (shear) | 12 x 26.5 mm, 0.1 MPa | 9 x 18.5 mm, 0.2 MPa |
+
+32 N is 10x one lug's real share (~3.2 N), so v3 keeps a wide margin.
+Rebuilt with `rebuild_L7.py 0.30`: closed, cap collision 0, sealed 96.4 ml,
+thread min gap 0.296 mm, plastic 117.1 cm3, all OK. No new mid-air start
+points (110 local minima before and after, none near the lugs).
