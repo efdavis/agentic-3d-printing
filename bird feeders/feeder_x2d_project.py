@@ -13,11 +13,12 @@ Settings, and why:
     0.12 mm (2026-12-18, 0.30 ring: screws on easily, no wobble), so the threads print the same way.
   * 4 walls, 25% gyroid (PLAN said ~3 walls / 15%): the old feeder broke while hanging; the cord
     lugs are solid blocks, so more walls and infill put more plastic where the load goes.
-  * Supports on the CAP only (tree, from the plate only, below 30 deg): the cap's crown has a flat
-    ledge (~5-7 mm wide) all round the thread plug, 8.75 mm above the plate, which would otherwise
-    print into the air. 30 deg keeps supports off the 37-45 deg thread flanks. The body stays
-    support-free (its port tunnels and ceilings are designed for that; the test_ports_L7 slice
-    printed without supports).
+  * Tree supports FROM THE PLATE ONLY, under faces flatter than 20 deg (the 0.12 HQ default), on
+    both parts, 2-layer (0.24 mm) gap so PETG supports snap off. Needed for: the perch pegs, which
+    stick out at ~12 deg (Studio flags them as a "floating cantilever"), and the cap's flat crown
+    ledge (~5-7 mm wide) round the thread plug, 8.75 mm above the plate. "Plate only" keeps
+    supports out of the seed cavity and the port tunnels; 20 deg keeps them off the 37-45 deg
+    thread flanks and the 45 deg chamfers. (PLAN: "pegs each take one small external tree".)
 """
 from __future__ import annotations
 
@@ -30,10 +31,10 @@ from pathlib import Path
 import numpy as np
 import trimesh
 
-PROCESS = {'wall_loops': '4', 'sparse_infill_density': '25%'}
-# per-object overrides, stored by Studio as object metadata in Metadata/model_settings.config
-CAP_SUPPORT = {'enable_support': '1', 'support_type': 'tree(auto)',
-               'support_on_build_plate_only': '1', 'support_threshold_angle': '30'}
+PROCESS = {'wall_loops': '4', 'sparse_infill_density': '25%', 'enable_support': '1',
+           'support_type': 'tree(auto)', 'support_on_build_plate_only': '1',
+           'support_threshold_angle': '20', 'support_top_z_distance': '0.24'}
+CAP_OVERRIDES: dict[str, str] = {}   # per-object keys, written as object metadata in model_settings
 PLATE_POS = {'body': (110.0, 128.0), 'cap': (205.0, 128.0)}   # X2D plate is 256 x 256
 
 NS = ('<model unit="millimeter" xml:lang="en-US" '
@@ -58,7 +59,7 @@ def main(tpl_path: Path, build_dir: Path, out: Path):
     body_stl = sorted(build_dir.glob('body_L7_clr*.stl'))
     assert len(body_stl) == 1, body_stl
     objects = [('body', f'feeder body ({body_stl[0].stem[-6:]})', body_stl[0], {}),
-               ('cap', 'feeder cap', build_dir / 'cap_L7.stl', CAP_SUPPORT)]
+               ('cap', 'feeder cap', build_dir / 'cap_L7.stl', CAP_OVERRIDES)]
 
     top_tpl = files['3D/3dmodel.model'].decode()
     header = top_tpl[:top_tpl.index('<resources>')]
