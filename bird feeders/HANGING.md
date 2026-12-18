@@ -123,3 +123,23 @@ bulk plastic strength was never close. The likely culprits are local: the
 old tabs had ~0.9mm of plastic outside a sharp-edged O2.6 hole (a cord saws
 through that), or the cord itself. Hang L7 from stainless or coated steel
 wire (up to ~4mm fits the O5 hole), not string or nylon cord.
+
+## Lug v2: smoother "ear" shape (2026-12-18)
+
+Eric: "can we make these look better? smoother, more integrated to the tower".
+`phase_hanging_L7.py` now hulls a rounded head (12 wide x 14 tall ellipse, 8mm
+thick, 2mm rounded rim) around the same O5 teardrop cord hole (same place:
+4.5mm out, z133.5) to a 12 x 26.5mm pad on the wall, plus a short 68 deg skirt
+round the root. Underside 47 deg at its flattest (asserted >= 45: no supports).
+Sticks out 10.5mm (was 9). Before/after: `renders/lugs_before_after.png`.
+
+| Load path (32 N on ONE lug, as above) | v1 block | v2 ear |
+|---|---|---|
+| Plastic above the teardrop tip | 4.0 x 10 mm | 3.5 x ~8 mm, thickening to 7mm toward the wall |
+| Bridge over the hole, both ends held | 0.8 MPa | ~1.3 MPa |
+| Same, pure cantilever (outer side cracked) | 5.5 MPa | ~9 MPa (still ~5x under PETG along layers) |
+| Column outside the hole | 2 x 10 mm, 0.8 MPa | 3.5 x 8 mm, 0.6 MPa |
+| Lug-to-wall joint (shear) | 10 x 15 mm, 0.2 MPa | 12 x 26.5 mm, 0.1 MPa |
+
+Rebuilt with `rebuild_L7.py 0.30`: closed, cap collision 0, sealed 96.4 ml,
+thread min gap 0.296 mm, all OK.
