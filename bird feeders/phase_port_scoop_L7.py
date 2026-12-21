@@ -172,6 +172,7 @@ teardrop = Point(0.0, S_PORT_Z).buffer(S_PORT_R, quad_segs=24).union(
 # geometry (tip, roof, baffle, protrusion) is unchanged from the approved
 # pattern. rz(+90) puts the local -Y face on +X; rz(-90) on -X.
 TAN50 = np.tan(np.radians(50.0))
+BLADE_FLAT = True   # 2026-12-21: flat-bottomed baffle (see scoop_front)
 # wall planes = MEASURED on the rev-3 body (ray probes 2026-09-13, real
 # spliced/stacked facade; outermost pier face, z44-60): lane faces
 # +X 13.96 / -X -16.09, cavity walls 10.99 / -13.12 (wall 2.97 both sides)
@@ -198,7 +199,14 @@ def scoop_front(zc, r, wout, win, x_c, protrude):
     # a bridge longer than Bambu's 10mm tree-support limit, inside the
     # cavity (ceiling scan: 4.4-6.4mm overhang). The lowest edge, which the
     # seed must pass under, stays at lip - 0.75, so the spill geometry holds.
-    keep = xprism(ShpPoly([(baffle_y, baffle_z), (baffle_y + 5.0, baffle_z + 5.0 * TAN50),
+    # 2026-12-21 (Eric's full L7 print): that 50 deg chamfer made the baffle a KNIFE EDGE
+    # pointing down, so its first layers were zero-width slivers hanging in mid-air across
+    # the whole tunnel; the edge printed "wobbly" (Eric: "looks like a guillotine blade").
+    # BLADE_FLAT gives the baffle a flat 2.2mm underside at the same baffle_z instead: the
+    # slicer prints it as a real bridge anchored on both tunnel walls. The lowest edge (the
+    # seed gap and the spill geometry) is unchanged.
+    under = (baffle_z if BLADE_FLAT else baffle_z + 5.0 * TAN50)
+    keep = xprism(ShpPoly([(baffle_y, baffle_z), (baffle_y + 5.0, under),
                            (baffle_y + 5.0, apex + 12.0), (baffle_y, apex + 12.0)]),
                   -(r + 4.0), 2 * r + 8.0)
     bore = D(bore, keep)

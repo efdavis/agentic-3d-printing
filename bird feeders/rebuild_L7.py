@@ -6,11 +6,12 @@
 For each clearance C (radial, per side) it makes build_L7_clrC/ next to this
 script and runs, in that folder:
     phase_solid_split_L7.py  (THREAD_CLR=C)  -> solid_body.stl + solid_cap.stl
+    phase_spire_L7.py                        -> solid_cap.stl, needle trimmed (2026-12-21)
     phase_port_scoop_L7.py                   -> solid_body_L7.stl (6 scoop ports)
     phase_hanging_L7.py                      -> solid_body_L7_hang.stl (cord lugs)
 then checks the result and writes print-ready copies:
     build_L7_clrC/body_L7_clrC.stl   (the tower: ports, lugs, female thread)
-    build_L7_clrC/cap_L7.stl         (crown + spire, male thread; the same for every C)
+    build_L7_clrC/cap_L7.stl         (crown + short spire point, male thread; same for every C)
 
 Checks (any failure exits non-zero):
   * body and cap are closed manifolds
@@ -38,7 +39,7 @@ import trimesh
 from manifold3d import Manifold, Mesh as MMesh
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STEPS = ["phase_solid_split_L7.py", "phase_port_scoop_L7.py", "phase_hanging_L7.py"]
+STEPS = ["phase_solid_split_L7.py", "phase_spire_L7.py", "phase_port_scoop_L7.py", "phase_hanging_L7.py"]
 SHAFT_C = (-1.06, 0.0)
 RING_Z = (143.25, 152.25)
 
