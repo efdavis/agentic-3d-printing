@@ -1,7 +1,13 @@
 """Build a Bambu Studio project (.3mf) for the level 7 feeder: body + crown cap on one X2D plate.
 
-    python3 feeder_x2d_project.py TEMPLATE.3mf BUILD_DIR OUT.3mf
+    python3 feeder_x2d_project.py TEMPLATE.3mf BUILD_DIR OUT.3mf [SCALE ...]
     e.g. python3 feeder_x2d_project.py thread_coupon_v2.3mf build_L7_clr030 feeder_L7_clr030_x2d.3mf
+         python3 feeder_x2d_project.py thread_coupon_v2.3mf build_L7_clr030 both.3mf 1.0 1.28
+
+Each SCALE (default one plate at 1.0) gets its own plate with body + cap scaled uniformly
+(2026-12-21, Eric: "one plate with the current size and then another plate with 128").
+Scaling also scales the thread clearance (0.30 -> 0.38 mm at 1.28; the coupon showed
+0.30-0.50 all snug).
 
 TEMPLATE is a Studio-saved X2D project (thread_coupon_v2.3mf: X2D 0.4, Textured PEI, translucent
 PETG in filament slot 1, "0.12mm High Quality @BBL X2D", 5 mm outer brim). Its printer, filament
@@ -35,7 +41,9 @@ PROCESS = {'wall_loops': '4', 'sparse_infill_density': '25%', 'enable_support': 
            'support_type': 'tree(auto)', 'support_on_build_plate_only': '1',
            'support_threshold_angle': '20', 'support_top_z_distance': '0.24'}
 CAP_OVERRIDES: dict[str, str] = {}   # per-object keys, written as object metadata in model_settings
-PLATE_POS = {'body': (110.0, 128.0), 'cap': (205.0, 128.0)}   # X2D plate is 256 x 256
+BED = 256.0          # X2D plate is 256 x 256 (main nozzle), 261 tall
+PLATE_STRIDE = BED * 1.2   # Studio lays plates out on a grid, one bed + 1/5 gap apart
+GAP = 15.0           # between body and cap on a plate
 
 NS = ('<model unit="millimeter" xml:lang="en-US" '
       'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
@@ -50,16 +58,42 @@ def mesh_xml(m: trimesh.Trimesh) -> str:
     return f'   <mesh>\n    <vertices>\n{v}\n    </vertices>\n    <triangles>\n{t}\n    </triangles>\n   </mesh>'
 
 
-def main(tpl_path: Path, build_dir: Path, out: Path):
+def plate_origin(i: int, n: int) -> tuple[float, float]:
+    cols = int(np.ceil(np.sqrt(n) - 1e-9))
+    return (i % cols) * PLATE_STRIDE, -(i // cols) * PLATE_STRIDE
+
+
+def main(tpl_path: Path, build_dir: Path, out: Path, scales: tuple[float, ...] = (1.0,)):
     with zipfile.ZipFile(tpl_path) as z:
         files = {i.filename: z.read(i.filename) for i in z.infolist()}
     for k in [k for k in files if k.startswith('3D/Objects/')] + ['Metadata/plate_1.json']:
         files.pop(k, None)
+    for i in range(2, len(scales) + 1):          # thumbnails: Studio redraws them on save
+        for stem in ('plate_', 'plate_no_light_', 'top_', 'pick_'):
+            if f'Metadata/{stem}1.png' in files:
+                files[f'Metadata/{stem}{i}.png'] = files[f'Metadata/{stem}1.png']
 
     body_stl = sorted(build_dir.glob('body_L7_clr*.stl'))
     assert len(body_stl) == 1, body_stl
-    objects = [('body', f'feeder body ({body_stl[0].stem[-6:]})', body_stl[0], {}),
-               ('cap', 'feeder cap', build_dir / 'cap_L7.stl', CAP_OVERRIDES)]
+    parts = [('body', f'feeder body ({body_stl[0].stem[-6:]})', body_stl[0], {}),
+             ('cap', 'feeder cap', build_dir / 'cap_L7.stl', CAP_OVERRIDES)]
+    meshes = {key: trimesh.load(stl) for key, _, stl, _ in parts}
+    for key, m in meshes.items():
+        assert m.is_watertight and len(m.split(only_watertight=False)) == 1, f'{key}: not one closed body'
+    objects = []                                  # (plate, key, name, mesh, overrides, x, y)
+    for i, sc in enumerate(scales):
+        ox, oy = plate_origin(i, len(scales))
+        sized = {}
+        for key, oname, stl, ov in parts:
+            m = meshes[key].copy()
+            m.apply_scale(sc)
+            sized[key] = (oname + (f' {sc * 100:.0f}%' if len(scales) > 1 or sc != 1.0 else ''), m, ov)
+        wb = sized['body'][1].extents[0]; wc = sized['cap'][1].extents[0]
+        x0 = (BED - (wb + GAP + wc)) / 2           # body left, cap right, centred on the bed
+        pos = {'body': x0 + wb / 2, 'cap': x0 + wb + GAP + wc / 2}
+        for key in ('body', 'cap'):
+            oname, m, ov = sized[key]
+            objects.append((i, key, oname, m, ov, ox + pos[key], oy + BED / 2))
 
     top_tpl = files['3D/3dmodel.model'].decode()
     header = top_tpl[:top_tpl.index('<resources>')]
@@ -67,15 +101,16 @@ def main(tpl_path: Path, build_dir: Path, out: Path):
     ms_tpl = files['Metadata/model_settings.config'].decode()
     plate_meta = re.search(r'<plate>(.*?)<model_instance>', ms_tpl, re.S).group(1)
 
-    res, items, rels, ms_objs, insts, asm, cuts = [], [], [], [], [], [], []
+    res, items, rels, ms_objs, asm, cuts = [], [], [], [], [], []
+    insts = [[] for _ in scales]
     nid = 0
-    for k, (key, oname, stl, overrides) in enumerate(objects, start=1):
-        m = trimesh.load(stl)
-        assert m.is_watertight and len(m.split(only_watertight=False)) == 1, f'{stl.name}: not one closed body'
+    for k, (plate, key, oname, m, overrides, px, py) in enumerate(objects, start=1):
+        stl = parts[0][2] if key == 'body' else parts[1][2]
         lo, hi = m.bounds
         size = hi - lo
-        px, py = PLATE_POS[key]
-        assert size[2] <= 256 and all(abs(c) + s / 2 <= 256 for c, s in zip((px, py), size[:2])), stl.name
+        ox, oy = plate_origin(plate, len(scales))
+        assert size[2] <= 256 and all(0 <= c - o - s / 2 and c - o + s / 2 <= BED
+                                      for c, o, s in zip((px, py), (ox, oy), size[:2])), oname
         c = (lo + hi) / 2
         m = trimesh.Trimesh(m.vertices - c, m.faces, process=False)
         nid += 1
@@ -113,7 +148,7 @@ def main(tpl_path: Path, build_dir: Path, out: Path):
       <mesh_stat face_count="{len(m.faces)}" edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>
     </part>
   </object>''')
-        insts.append(f'''    <model_instance>
+        insts[plate].append(f'''    <model_instance>
       <metadata key="object_id" value="{oid}"/>
       <metadata key="instance_id" value="0"/>
       <metadata key="identify_id" value="{100 + 20 * k}"/>
@@ -121,7 +156,8 @@ def main(tpl_path: Path, build_dir: Path, out: Path):
         asm.append(f'   <assemble_item object_id="{oid}" instance_id="0" transform="{tf}" offset="0 0 0" />')
         asm.append(f'   <assemble_item object_id="{oid}" volume_id="0" transform="1 0 0 0 1 0 0 0 1 0 0 0" />')
         cuts.append(f' <object id="{k}">\n  <cut_id id="0" check_sum="1" connectors_cnt="0"/>\n </object>')
-        print(f'  {oname:26s} {size.round(1)} mm, {len(m.faces)} faces, at ({px}, {py}), overrides {overrides}')
+        print(f'  plate {plate + 1}: {oname:26s} {size.round(1)} mm, {len(m.faces)} faces, '
+              f'at ({px - ox:.1f}, {py - oy:.1f}), overrides {overrides}')
 
     files['3D/3dmodel.model'] = (header + '<resources>\n' + '\n'.join(res) + '\n </resources>\n'
                                  ' <build p:UUID="2c7c17d8-22b5-4d84-8835-1976022ea369">\n'
@@ -130,10 +166,20 @@ def main(tpl_path: Path, build_dir: Path, out: Path):
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
         + '\n'.join(rels) + '\n</Relationships>').encode()
+    plates = []
+    for i, ins in enumerate(insts, start=1):
+        meta = re.sub(r'(key="plater_id" value=")\d+', rf'\g<1>{i}', plate_meta)
+        meta = re.sub(r'(_)1(\.png")', rf'\g<1>{i}\2', meta)
+        plates.append('\n  <plate>' + meta + '\n'.join(ins).lstrip() + '\n  </plate>')
     files['Metadata/model_settings.config'] = (
         '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n' + '\n'.join(ms_objs)
-        + '\n  <plate>' + plate_meta + '\n'.join(insts).lstrip() + '\n  </plate>\n  <assemble>\n'
+        + ''.join(plates) + '\n  <assemble>\n'
         + '\n'.join(asm) + '\n  </assemble>\n</config>\n').encode()
+    if 'Metadata/filament_sequence.json' in files:
+        seq = json.loads(files['Metadata/filament_sequence.json'])
+        for i in range(2, len(scales) + 1):
+            seq.setdefault(f'plate_{i}', seq.get('plate_1', {}))
+        files['Metadata/filament_sequence.json'] = json.dumps(seq).encode()
     files['Metadata/cut_information.xml'] = (
         '<?xml version="1.0" encoding="utf-8"?>\n<objects>\n' + '\n'.join(cuts) + '\n</objects>\n').encode()
 
@@ -158,4 +204,5 @@ def main(tpl_path: Path, build_dir: Path, out: Path):
 
 
 if __name__ == '__main__':
-    main(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]))
+    main(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]),
+         tuple(float(a) for a in sys.argv[4:]) or (1.0,))
