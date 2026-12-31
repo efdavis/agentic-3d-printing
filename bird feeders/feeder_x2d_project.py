@@ -1,19 +1,18 @@
 """Build a Bambu Studio project (.3mf) for the level 7 feeder: body + crown cap on one X2D plate.
 
     python3 feeder_x2d_project.py TEMPLATE.3mf BUILD_DIR OUT.3mf [SCALE ...]
-    e.g. python3 feeder_x2d_project.py feeder_L7_v4_100_and_128.3mf build_L7_clr030 out.3mf 1.0 1.28
+    e.g. python3 feeder_x2d_project.py feeder_L7_v4_100_and_128.3mf build_L7_s128 out.3mf 1.28
     python3 feeder_x2d_project.py --cap-only TEMPLATE.3mf CAP.stl OUT.3mf [SCALE ...]
          (just the cap, e.g. to replace the cap of a feeder that is already printed)
 
 Each SCALE (default one plate at 1.0) gets its own plate with body + cap scaled uniformly
 (2026-12-21, Eric: "one plate with the current size and then another plate with 128").
-Scaling also scales the thread clearance (0.30 -> 0.38 mm at 1.28; the coupon showed
-0.30-0.50 all snug).
+The crown joint (phase_joint_L7.py) is made for one print size, so give a build only its own SCALE.
 
 TEMPLATE is a Studio-saved X2D project with PETG in filament slot 1 (main nozzle) and PLA in slot 2
 (aux nozzle): Eric's feeder_L7_v4_100_and_128.3mf, "0.16mm Standard @BBL X2D", Textured PEI. Its
 printer, filament and process settings are kept, except PROCESS below; its objects are replaced by
-BUILD_DIR/body_L7_clr*.stl and BUILD_DIR/cap_L7.stl, dropped onto the plate as exported.
+BUILD_DIR/body_L7_*.stl and BUILD_DIR/cap_L7.stl, dropped onto the plate as exported.
 
 Settings, and why:
   * 4 walls, 25% infill (PLAN said ~3 walls / 15%): the old feeder broke while hanging; the cord
@@ -81,9 +80,9 @@ def plate_origin(i: int, n: int) -> tuple[float, float]:
 
 def body_and_cap(build_dir: Path, scales: tuple[float, ...]) -> list[list[tuple]]:
     """One plate per scale: body left, cap right, centred on the bed."""
-    body_stl = sorted(build_dir.glob('body_L7_clr*.stl'))
+    body_stl = sorted(build_dir.glob('body_L7_*.stl'))
     assert len(body_stl) == 1, body_stl
-    parts = [('body', f'feeder body ({body_stl[0].stem[-6:]})', body_stl[0], {}),
+    parts = [('body', 'feeder body', body_stl[0], {}),
              ('cap', 'feeder cap', build_dir / 'cap_L7.stl', CAP_OVERRIDES)]
     meshes = {key: trimesh.load(stl) for key, _, stl, _ in parts}
     plates = []

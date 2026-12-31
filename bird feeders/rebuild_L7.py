@@ -1,33 +1,28 @@
-"""One-command level-7 rebuild for a chosen thread clearance.
+"""One-command level-7 rebuild.
 
-    python3 rebuild_L7.py 0.40            # one clearance
-    python3 rebuild_L7.py 0.30 0.40 0.50  # all three thread_ladder rings
+    python3 rebuild_L7.py [LOCK_DEG] [SCALE]      # default 7 deg, 1.28
 
-For each clearance C (radial, per side) it makes build_L7_clrC/ next to this
-script and runs, in that folder:
-    phase_solid_split_L7.py  (THREAD_CLR=C)  -> solid_body.stl + solid_cap.stl
-    phase_spire_L7.py                        -> solid_cap.stl, needle trimmed (2026-12-21)
-    phase_cap_seat_L7.py                     -> solid_cap.stl, thread tight when lined up (2026-12-31)
-    phase_port_scoop_L7.py                   -> solid_body_L7.stl (6 scoop ports)
-    phase_hanging_L7.py                      -> solid_body_L7_hang.stl (cord lugs)
-then checks the result and writes print-ready copies:
-    build_L7_clrC/body_L7_clrC.stl   (the tower: ports, lugs, female thread)
-    build_L7_clrC/cap_L7.stl         (crown + short spire point, male thread; same for every C)
+SCALE is the size it will be PRINTED at. The crown joint's clearances are in printed mm, so each
+print size needs its own build. LOCK_DEG is the winner of the joint test print (joint_test_L7.py).
+Makes build_L7_sSCALE/ next to this script and runs, in that folder:
+    phase_solid_split_L7.py  -> solid_body.stl + solid_cap.stl (with the old 4-start thread)
+    phase_spire_L7.py        -> solid_cap.stl, needle trimmed (2026-12-21)
+    phase_port_scoop_L7.py   -> solid_body_L7.stl (6 scoop ports)
+    phase_hanging_L7.py      -> solid_body_L7_hang.stl (cord lugs)
+    phase_joint_L7.py        -> both, with the crown joint replaced (2026-12-31)
+then checks the result and writes print-ready copies, still drawn at 100% (scale them in the
+project: feeder_x2d_project.py TEMPLATE build_L7_s128 OUT 1.28):
+    body_L7_s128.stl, cap_L7.stl
 
 Checks (any failure exits non-zero):
   * body and cap are closed manifolds
-  * body and cap do not overlap anywhere with the cap seated on the rim, lined up
+  * seated and lined up, body and cap touch only at the crush ribs
   * seal: with the throat, the six port mouths and the two doors plugged, the
     seed cavity is its own closed shell (>= 50 ml), i.e. no leak paths
-  * seat: lined up, the cap reaches the rim, goes tight within 10 deg of there in
-    the ideal model (see LOCK_DEG), and has >= 0.4 mm before thread droop holds it up
+  * joint: reaches the rim lined up, >= 0.4 printed mm of room under the ridges
 
 Needs chrysler_solid_wide.stl (licensed, Mac only) in this folder, plus
-python3 with numpy, trimesh, manifold3d, shapely. About 30 s per clearance,
-peak ~2.9 GB RAM (measured 2026-12-16).
-The thread_ladder coupon rings are O14.4 (pre-widening size) with the same
-pitch, depth and profile as the building's O18.7 thread, so its clearance
-carries over; if two rings feel close, build the looser one.
+python3 with numpy, trimesh, manifold3d, shapely. About a minute, peak ~2.9 GB RAM.
 """
 import json
 import os
@@ -40,10 +35,10 @@ import trimesh
 from manifold3d import Manifold, Mesh as MMesh
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STEPS = ["phase_solid_split_L7.py", "phase_spire_L7.py", "phase_cap_seat_L7.py",
-         "phase_port_scoop_L7.py", "phase_hanging_L7.py"]
+STEPS = ["phase_solid_split_L7.py", "phase_spire_L7.py", "phase_port_scoop_L7.py",
+         "phase_hanging_L7.py", "phase_joint_L7.py"]
 sys.path.insert(0, HERE)
-from phase_cap_seat_L7 import CUT, LEDGE, SEAM, seat_report  # noqa: E402
+import phase_joint_L7 as joint  # noqa: E402
 
 
 def to_man(m):
@@ -69,26 +64,27 @@ PLUGS = (Manifold.cylinder(12.0, 11.0, 11.0, 128).translate([-1.06, 0.0, 141.0])
          + box(-8.4, -4.1, -24.5, -18.0, 0.2, 8.9) + box(-27.0, -19.2, -1.7, 1.7, 0.2, 8.9))
 
 
-def build(clr):
-    tag = f"{clr:.2f}".replace(".", "")
-    out = os.path.join(HERE, f"build_L7_clr{tag}")
+def build(lock, scale):
+    tag = f"s{scale * 100:.0f}"
+    out = os.path.join(HERE, f"build_L7_{tag}")
     os.makedirs(out, exist_ok=True)
     src = os.path.join(HERE, "chrysler_solid_wide.stl")
     dst = os.path.join(out, "chrysler_solid_wide.stl")
     if not os.path.exists(dst):
         os.symlink(src, dst)
-    env = dict(os.environ, THREAD_CLR=f"{clr}")
+    env = dict(os.environ, THREAD_CLR="0.30")   # the old thread, replaced by the last step
     for step in STEPS:
-        print(f"[clr {clr:.2f}] {step}", flush=True)
-        subprocess.run([sys.executable, os.path.join(HERE, step)], cwd=out, env=env, check=True)
+        print(f"[{tag}] {step}", flush=True)
+        args = [f"{lock}", f"{scale}"] if step.startswith("phase_joint") else []
+        subprocess.run([sys.executable, os.path.join(HERE, step), *args], cwd=out, env=env, check=True)
 
     body_t = trimesh.load(os.path.join(out, "solid_body_L7_hang.stl"))
     cap_t = trimesh.load(os.path.join(out, "solid_cap.stl"))
     body, cap = to_man(body_t), to_man(cap_t)
-    rep = dict(clearance=clr)
+    rep = dict(lock_deg=lock, scale=scale)
     rep["body_watertight"] = bool(body_t.is_watertight) and body.status().name == "NoError"
     rep["cap_watertight"] = bool(cap_t.is_watertight) and cap.status().name == "NoError"
-    rep["collision_mm3"] = round((body ^ cap.translate([0, 0, SEAM - LEDGE - CUT + 0.015])).volume(), 3)
+    rep["rib_squash_mm3"] = round((body ^ cap.translate([0, 0, 0.01])).volume(), 3)   # 0.66 = the 18 ribs alone
     rep["plastic_cm3"] = round(body.volume() / 1000, 1)
     rep["cap_cm3"] = round(cap.volume() / 1000, 1)
 
@@ -98,22 +94,21 @@ def build(clr):
     rep["seed_void_ml"] = round(-big[1].volume / 1000, 1) if len(big) > 1 else 0.0
     rep["sealed"] = bool(len(big) >= 2 and big[1].volume < -50000)
 
-    rep.update(seat_report(body, cap))
+    rep.update(joint.fit(lock, scale))
 
     shutil.copyfile(os.path.join(out, "solid_body_L7_hang.stl"),
-                    os.path.join(out, f"body_L7_clr{tag}.stl"))
+                    os.path.join(out, f"body_L7_{tag}.stl"))
     shutil.copyfile(os.path.join(out, "solid_cap.stl"), os.path.join(out, "cap_L7.stl"))
-    rep["ok"] = bool(rep["body_watertight"] and rep["cap_watertight"] and rep["collision_mm3"] < 0.03
-                     and rep["sealed"] and rep["flush_when_lined_up"]
-                     and rep["tight_deg_past_lined_up"] <= 10 and rep["droop_margin_mm"] >= 0.4)
+    rep["ok"] = bool(rep["body_watertight"] and rep["cap_watertight"] and 0.4 < rep["rib_squash_mm3"] < 0.8
+                     and rep["sealed"] and rep.get("droop_room_mm", 0) >= 0.4)
     json.dump(rep, open(os.path.join(out, "rebuild_report.json"), "w"), indent=1)
     print(json.dumps(rep), flush=True)
     return rep
 
 
 if __name__ == "__main__":
-    clrs = [float(a) for a in sys.argv[1:]] or [0.40]
-    reports = [build(c) for c in clrs]
-    bad = [r["clearance"] for r in reports if not r["ok"]]
-    print("ALL OK" if not bad else f"FAILED for clearance {bad}")
-    sys.exit(1 if bad else 0)
+    given = [float(a) for a in sys.argv[1:3]]
+    lock_deg, print_scale = given + [joint.LOCK_DEG, joint.SCALE][len(given):]
+    ok = build(lock_deg, print_scale)["ok"]
+    print("ALL OK" if ok else "FAILED")
+    sys.exit(0 if ok else 1)
