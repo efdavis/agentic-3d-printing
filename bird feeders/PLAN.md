@@ -2,6 +2,23 @@
 
 ## STATUS (evergreen — read this first if resuming in a new session)
 
+> **2026-12-31 (session 7): CAP SEAT FIX — AWAITING A MEASUREMENT + REPRINT OF THE CAP.**
+> Eric on the 128% print (0.16 layers, PLA support contact): PLA supports came off well,
+> but the cap stops with a 1-2 mm gap and toggles even when lined up. Cause: male and
+> female threads were drawn in phase, so at lined-up all the clearance is open: tight is
+> 17.5 deg further on, the cap can lift 0.60 mm (0.76 at 128%), and only 0.2 mm is left
+> before drooped ridges hold it up. That explains ~0.8 mm of the gap; the rest is
+> unconfirmed. New `phase_cap_seat_L7.py` turns the plug under the crown by LOCK_DEG so
+> tight = lined up. CAP ONLY: the body is byte-identical, so the new cap fits towers
+> already printed. A real pair locks at ~9-18 deg depending on print tolerance: LOCK_DEG
+> should be measured on Eric's printed pair (asked 12-31); default 14. Also: ledge
+> touches only along its outer 2.2 mm, nose chamfer. `rebuild_L7.py` now checks the seat.
+> Known: the seam is a rectangle (30.1 x 33.9) and the thread has 4 starts, so 2 of the 4
+> ways to start the cap end a quarter turn off. A 2-start thread would fix it on a new body.
+> Supports (Eric): PLA on the cap only, PETG on the body (`CAP_OVERRIDES` in
+> `feeder_x2d_project.py`): 128% = 281 g / 15h29m vs 322 g / 17h49m with PLA contact everywhere.
+> `feeder_x2d_project.py --cap-only` makes a cap-only plate.
+>
 > **2026-12-16 (session 5): THREAD VARIANTS PRE-BUILT + STRENGTH CHECK.**
 > Overnight test print (Eric, X2D): `test_ports_L7.stl` (z62-116 slice, both L3
 > ports, pour test) + `thread_ladder_coupon.stl` on one plate (`test_ports_L7.3mf`).

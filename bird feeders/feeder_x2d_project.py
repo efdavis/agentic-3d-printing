@@ -1,30 +1,34 @@
 """Build a Bambu Studio project (.3mf) for the level 7 feeder: body + crown cap on one X2D plate.
 
     python3 feeder_x2d_project.py TEMPLATE.3mf BUILD_DIR OUT.3mf [SCALE ...]
-    e.g. python3 feeder_x2d_project.py thread_coupon_v2.3mf build_L7_clr030 feeder_L7_clr030_x2d.3mf
-         python3 feeder_x2d_project.py thread_coupon_v2.3mf build_L7_clr030 both.3mf 1.0 1.28
+    e.g. python3 feeder_x2d_project.py feeder_L7_v4_100_and_128.3mf build_L7_clr030 out.3mf 1.0 1.28
+    python3 feeder_x2d_project.py --cap-only TEMPLATE.3mf CAP.stl OUT.3mf [SCALE ...]
+         (just the cap, e.g. to replace the cap of a feeder that is already printed)
 
 Each SCALE (default one plate at 1.0) gets its own plate with body + cap scaled uniformly
 (2026-12-21, Eric: "one plate with the current size and then another plate with 128").
 Scaling also scales the thread clearance (0.30 -> 0.38 mm at 1.28; the coupon showed
 0.30-0.50 all snug).
 
-TEMPLATE is a Studio-saved X2D project (thread_coupon_v2.3mf: X2D 0.4, Textured PEI, translucent
-PETG in filament slot 1, "0.12mm High Quality @BBL X2D", 5 mm outer brim). Its printer, filament
-and process settings are kept; its objects are replaced by BUILD_DIR/body_L7_clr*.stl and
-BUILD_DIR/cap_L7.stl, each dropped onto the plate in the orientation the build scripts export.
+TEMPLATE is a Studio-saved X2D project with PETG in filament slot 1 (main nozzle) and PLA in slot 2
+(aux nozzle): Eric's feeder_L7_v4_100_and_128.3mf, "0.16mm Standard @BBL X2D", Textured PEI. Its
+printer, filament and process settings are kept, except PROCESS below; its objects are replaced by
+BUILD_DIR/body_L7_clr*.stl and BUILD_DIR/cap_L7.stl, dropped onto the plate as exported.
 
 Settings, and why:
-  * 0.12 mm layers for the whole plate: the thread clearance was chosen on a coupon printed at
-    0.12 mm (2026-12-18, 0.30 ring: screws on easily, no wobble), so the threads print the same way.
-  * 4 walls, 25% gyroid (PLAN said ~3 walls / 15%): the old feeder broke while hanging; the cord
+  * 4 walls, 25% infill (PLAN said ~3 walls / 15%): the old feeder broke while hanging; the cord
     lugs are solid blocks, so more walls and infill put more plastic where the load goes.
-  * Tree supports FROM THE PLATE ONLY, under faces flatter than 20 deg (the 0.12 HQ default), on
-    both parts, 2-layer (0.24 mm) gap so PETG supports snap off. Needed for: the perch pegs, which
-    stick out at ~12 deg (Studio flags them as a "floating cantilever"), and the cap's flat crown
-    ledge (~5-7 mm wide) round the thread plug, 8.75 mm above the plate. "Plate only" keeps
+  * Tree supports FROM THE PLATE ONLY, under faces flatter than 20 deg. Needed for: the perch pegs,
+    which stick out at ~12 deg (Studio flags them as a "floating cantilever"), and the cap's flat
+    crown ledge (~5-7 mm wide) round the thread plug, 8.75 mm above the plate. "Plate only" keeps
     supports out of the seed cavity and the port tunnels; 20 deg keeps them off the 37-45 deg
-    thread flanks and the 45 deg chamfers. (PLAN: "pegs each take one small external tree".)
+    thread flanks and the 45 deg chamfers.
+  * BODY supports are PETG with a 0.24 mm gap: no second filament, so no nozzle switches.
+  * CAP supports are PLA all the way (2026-12-22, Eric: the PETG ones under the cap were hard to
+    remove; they fill the 8.75 mm slot round the threads). PLA does not bond to PETG, so they touch
+    the ledge with no gap. The cap only has supports below its ledge, so the nozzle switches, and
+    the prime tower they need, end ~11 mm up. PLA supports on the body too would switch nozzles on
+    almost every layer (602 switches, 75 g of tower at 128%).
 """
 from __future__ import annotations
 
@@ -39,8 +43,20 @@ import trimesh
 
 PROCESS = {'wall_loops': '4', 'sparse_infill_density': '25%', 'enable_support': '1',
            'support_type': 'tree(auto)', 'support_on_build_plate_only': '1',
-           'support_threshold_angle': '20', 'support_top_z_distance': '0.24'}
-CAP_OVERRIDES: dict[str, str] = {}   # per-object keys, written as object metadata in model_settings
+           'support_threshold_angle': '20', 'support_top_z_distance': '0.24',
+           # body supports: PETG (slot 1) named outright. "Default" (0) means "whatever is loaded", and
+           # Studio then prints bits of the body's supports in PLA on the layers the cap uses it.
+           'support_filament': '1', 'support_interface_filament': '1',
+           # undo Studio's "PLA interface" suggestion, which was saved in the template
+           'support_style': 'default',
+           'support_interface_pattern': 'auto', 'support_interface_spacing': '0.5',
+           'support_interface_speed': ['80'] * 4, 'raft_first_layer_expansion': '-1',
+           'tree_support_branch_diameter': '2', 'tree_support_branch_diameter_angle': '5',
+           'prime_tower_brim_width': '5'}
+# per-object keys, written as object metadata in model_settings: PLA (slot 2) supports, touching the part
+CAP_OVERRIDES = {'support_filament': '2', 'support_interface_filament': '2', 'support_style': 'tree_hybrid',
+                 'support_top_z_distance': '0', 'support_interface_spacing': '0',
+                 'support_interface_pattern': 'rectilinear_interlaced'}
 BED = 256.0          # X2D plate is 256 x 256 (main nozzle), 261 tall
 PLATE_STRIDE = BED * 1.2   # Studio lays plates out on a grid, one bed + 1/5 gap apart
 GAP = 15.0           # between body and cap on a plate
@@ -63,37 +79,57 @@ def plate_origin(i: int, n: int) -> tuple[float, float]:
     return (i % cols) * PLATE_STRIDE, -(i // cols) * PLATE_STRIDE
 
 
-def main(tpl_path: Path, build_dir: Path, out: Path, scales: tuple[float, ...] = (1.0,)):
-    with zipfile.ZipFile(tpl_path) as z:
-        files = {i.filename: z.read(i.filename) for i in z.infolist()}
-    for k in [k for k in files if k.startswith('3D/Objects/')] + ['Metadata/plate_1.json']:
-        files.pop(k, None)
-    for i in range(2, len(scales) + 1):          # thumbnails: Studio redraws them on save
-        for stem in ('plate_', 'plate_no_light_', 'top_', 'pick_'):
-            if f'Metadata/{stem}1.png' in files:
-                files[f'Metadata/{stem}{i}.png'] = files[f'Metadata/{stem}1.png']
-
+def body_and_cap(build_dir: Path, scales: tuple[float, ...]) -> list[list[tuple]]:
+    """One plate per scale: body left, cap right, centred on the bed."""
     body_stl = sorted(build_dir.glob('body_L7_clr*.stl'))
     assert len(body_stl) == 1, body_stl
     parts = [('body', f'feeder body ({body_stl[0].stem[-6:]})', body_stl[0], {}),
              ('cap', 'feeder cap', build_dir / 'cap_L7.stl', CAP_OVERRIDES)]
     meshes = {key: trimesh.load(stl) for key, _, stl, _ in parts}
-    for key, m in meshes.items():
-        assert m.is_watertight and len(m.split(only_watertight=False)) == 1, f'{key}: not one closed body'
-    objects = []                                  # (plate, key, name, mesh, overrides, x, y)
-    for i, sc in enumerate(scales):
-        ox, oy = plate_origin(i, len(scales))
+    plates = []
+    for sc in scales:
         sized = {}
         for key, oname, stl, ov in parts:
             m = meshes[key].copy()
             m.apply_scale(sc)
-            sized[key] = (oname + (f' {sc * 100:.0f}%' if len(scales) > 1 or sc != 1.0 else ''), m, ov)
+            sized[key] = (oname + (f' {sc * 100:.0f}%' if len(scales) > 1 or sc != 1.0 else ''), m, stl.name, ov)
         wb = sized['body'][1].extents[0]; wc = sized['cap'][1].extents[0]
-        x0 = (BED - (wb + GAP + wc)) / 2           # body left, cap right, centred on the bed
-        pos = {'body': x0 + wb / 2, 'cap': x0 + wb + GAP + wc / 2}
-        for key in ('body', 'cap'):
-            oname, m, ov = sized[key]
-            objects.append((i, key, oname, m, ov, ox + pos[key], oy + BED / 2))
+        x0 = (BED - (wb + GAP + wc)) / 2
+        plates.append([(*sized['body'], x0 + wb / 2, BED / 2),
+                       (*sized['cap'], x0 + wb + GAP + wc / 2, BED / 2)])
+    return plates
+
+
+def cap_only(cap_stl: Path, scales: tuple[float, ...]) -> list[list[tuple]]:
+    plates = []
+    for sc in scales:
+        m = trimesh.load(cap_stl)
+        m.apply_scale(sc)
+        plates.append([(f'feeder cap {sc * 100:.0f}%', m, cap_stl.name, CAP_OVERRIDES, BED / 2, BED / 2)])
+    return plates
+
+
+def write_project(tpl_path: Path, plates: list[list[tuple]], out: Path):
+    """plates[i] = [(name, mesh, source file name, per-object overrides, x, y on that plate), ...]"""
+    n_plates = len(plates)
+    with zipfile.ZipFile(tpl_path) as z:
+        files = {i.filename: z.read(i.filename) for i in z.infolist()}
+    for k in [k for k in files if k.startswith('3D/Objects/')] + [k for k in files if re.fullmatch(r'Metadata/plate_\d+\.json', k)]:
+        files.pop(k, None)
+    for k in [k for k in files if (n := re.fullmatch(r'Metadata/(?:plate|plate_no_light|top|pick)_(\d+)(?:_small)?\.png', k))
+              and int(n[1]) > n_plates]:
+        files.pop(k)                             # pictures of template plates this project doesn't have
+    for i in range(2, n_plates + 1):             # thumbnails: Studio redraws them on save
+        for stem in ('plate_', 'plate_no_light_', 'top_', 'pick_'):
+            if f'Metadata/{stem}1.png' in files:
+                files[f'Metadata/{stem}{i}.png'] = files[f'Metadata/{stem}1.png']
+
+    objects = []
+    for i, plate in enumerate(plates):
+        ox, oy = plate_origin(i, n_plates)
+        for oname, m, src, ov, x, y in plate:
+            assert m.is_watertight and len(m.split(only_watertight=False)) == 1, f'{oname}: not one closed body'
+            objects.append((i, oname, m, src, ov, ox + x, oy + y))
 
     top_tpl = files['3D/3dmodel.model'].decode()
     header = top_tpl[:top_tpl.index('<resources>')]
@@ -102,13 +138,12 @@ def main(tpl_path: Path, build_dir: Path, out: Path, scales: tuple[float, ...] =
     plate_meta = re.search(r'<plate>(.*?)<model_instance>', ms_tpl, re.S).group(1)
 
     res, items, rels, ms_objs, asm, cuts = [], [], [], [], [], []
-    insts = [[] for _ in scales]
+    insts = [[] for _ in plates]
     nid = 0
-    for k, (plate, key, oname, m, overrides, px, py) in enumerate(objects, start=1):
-        stl = parts[0][2] if key == 'body' else parts[1][2]
+    for k, (plate, oname, m, src, overrides, px, py) in enumerate(objects, start=1):
         lo, hi = m.bounds
         size = hi - lo
-        ox, oy = plate_origin(plate, len(scales))
+        ox, oy = plate_origin(plate, n_plates)
         assert size[2] <= 256 and all(0 <= c - o - s / 2 and c - o + s / 2 <= BED
                                       for c, o, s in zip((px, py), (ox, oy), size[:2])), oname
         c = (lo + hi) / 2
@@ -139,7 +174,7 @@ def main(tpl_path: Path, build_dir: Path, out: Path, scales: tuple[float, ...] =
     <part id="{part_id}" subtype="normal_part">
       <metadata key="name" value="{oname}"/>
       <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>
-      <metadata key="source_file" value="{stl.name}"/>
+      <metadata key="source_file" value="{src}"/>
       <metadata key="source_object_id" value="0"/>
       <metadata key="source_volume_id" value="0"/>
       <metadata key="source_offset_x" value="0"/>
@@ -166,18 +201,18 @@ def main(tpl_path: Path, build_dir: Path, out: Path, scales: tuple[float, ...] =
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
         + '\n'.join(rels) + '\n</Relationships>').encode()
-    plates = []
+    plate_xml = []
     for i, ins in enumerate(insts, start=1):
         meta = re.sub(r'(key="plater_id" value=")\d+', rf'\g<1>{i}', plate_meta)
         meta = re.sub(r'(_)1(\.png")', rf'\g<1>{i}\2', meta)
-        plates.append('\n  <plate>' + meta + '\n'.join(ins).lstrip() + '\n  </plate>')
+        plate_xml.append('\n  <plate>' + meta + '\n'.join(ins).lstrip() + '\n  </plate>')
     files['Metadata/model_settings.config'] = (
         '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n' + '\n'.join(ms_objs)
-        + ''.join(plates) + '\n  <assemble>\n'
+        + ''.join(plate_xml) + '\n  <assemble>\n'
         + '\n'.join(asm) + '\n  </assemble>\n</config>\n').encode()
     if 'Metadata/filament_sequence.json' in files:
         seq = json.loads(files['Metadata/filament_sequence.json'])
-        for i in range(2, len(scales) + 1):
+        for i in range(2, n_plates + 1):
             seq.setdefault(f'plate_{i}', seq.get('plate_1', {}))
         files['Metadata/filament_sequence.json'] = json.dumps(seq).encode()
     files['Metadata/cut_information.xml'] = (
@@ -185,7 +220,9 @@ def main(tpl_path: Path, build_dir: Path, out: Path, scales: tuple[float, ...] =
 
     cfg = json.loads(files['Metadata/project_settings.config'])
     assert cfg['printer_settings_id'].startswith('Bambu Lab X2D'), cfg['printer_settings_id']
-    assert cfg['layer_height'] == '0.12', cfg['layer_height']
+    assert cfg['filament_type'][:2] == ['PETG', 'PLA'], cfg['filament_type']
+    for key in ('wipe_tower_x', 'wipe_tower_y'):
+        cfg[key] = [cfg[key][0]] * n_plates
     for key, val in PROCESS.items():
         assert key in cfg, key
         cfg[key] = val
@@ -204,5 +241,7 @@ def main(tpl_path: Path, build_dir: Path, out: Path, scales: tuple[float, ...] =
 
 
 if __name__ == '__main__':
-    main(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]),
-         tuple(float(a) for a in sys.argv[4:]) or (1.0,))
+    argv = sys.argv[1:]
+    layout = cap_only if '--cap-only' in argv else body_and_cap
+    tpl, src, dst, *sizes = [a for a in argv if a != '--cap-only']
+    write_project(Path(tpl), layout(Path(src), tuple(map(float, sizes)) or (1.0,)), Path(dst))

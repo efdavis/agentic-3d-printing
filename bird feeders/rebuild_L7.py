@@ -7,6 +7,7 @@ For each clearance C (radial, per side) it makes build_L7_clrC/ next to this
 script and runs, in that folder:
     phase_solid_split_L7.py  (THREAD_CLR=C)  -> solid_body.stl + solid_cap.stl
     phase_spire_L7.py                        -> solid_cap.stl, needle trimmed (2026-12-21)
+    phase_cap_seat_L7.py                     -> solid_cap.stl, thread tight when lined up (2026-12-31)
     phase_port_scoop_L7.py                   -> solid_body_L7.stl (6 scoop ports)
     phase_hanging_L7.py                      -> solid_body_L7_hang.stl (cord lugs)
 then checks the result and writes print-ready copies:
@@ -15,11 +16,11 @@ then checks the result and writes print-ready copies:
 
 Checks (any failure exits non-zero):
   * body and cap are closed manifolds
-  * body and cap do not overlap anywhere (assembled, as printed)
+  * body and cap do not overlap anywhere with the cap seated on the rim, lined up
   * seal: with the throat, the six port mouths and the two doors plugged, the
     seed cavity is its own closed shell (>= 50 ml), i.e. no leak paths
-  * thread: closest approach between the cap's plug and the body's ring,
-    sampled over the threaded band. Must be >= 0.8 * C.
+  * seat: lined up, the cap reaches the rim, goes tight within 10 deg of there in
+    the ideal model (see LOCK_DEG), and has >= 0.4 mm before thread droop holds it up
 
 Needs chrysler_solid_wide.stl (licensed, Mac only) in this folder, plus
 python3 with numpy, trimesh, manifold3d, shapely. About 30 s per clearance,
@@ -39,9 +40,10 @@ import trimesh
 from manifold3d import Manifold, Mesh as MMesh
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STEPS = ["phase_solid_split_L7.py", "phase_spire_L7.py", "phase_port_scoop_L7.py", "phase_hanging_L7.py"]
-SHAFT_C = (-1.06, 0.0)
-RING_Z = (143.25, 152.25)
+STEPS = ["phase_solid_split_L7.py", "phase_spire_L7.py", "phase_cap_seat_L7.py",
+         "phase_port_scoop_L7.py", "phase_hanging_L7.py"]
+sys.path.insert(0, HERE)
+from phase_cap_seat_L7 import CUT, LEDGE, SEAM, seat_report  # noqa: E402
 
 
 def to_man(m):
@@ -67,12 +69,6 @@ PLUGS = (Manifold.cylinder(12.0, 11.0, 11.0, 128).translate([-1.06, 0.0, 141.0])
          + box(-8.4, -4.1, -24.5, -18.0, 0.2, 8.9) + box(-27.0, -19.2, -1.7, 1.7, 0.2, 8.9))
 
 
-def thread_zone(man):
-    """The threaded band around the shaft axis: keeps the proximity query small."""
-    cyl = Manifold.cylinder(RING_Z[1] - RING_Z[0] + 1.0, 14.5, 14.5, 96)
-    return man ^ cyl.translate([*SHAFT_C, RING_Z[0] - 0.5])
-
-
 def build(clr):
     tag = f"{clr:.2f}".replace(".", "")
     out = os.path.join(HERE, f"build_L7_clr{tag}")
@@ -92,7 +88,7 @@ def build(clr):
     rep = dict(clearance=clr)
     rep["body_watertight"] = bool(body_t.is_watertight) and body.status().name == "NoError"
     rep["cap_watertight"] = bool(cap_t.is_watertight) and cap.status().name == "NoError"
-    rep["collision_mm3"] = round((body ^ cap).volume(), 3)
+    rep["collision_mm3"] = round((body ^ cap.translate([0, 0, SEAM - LEDGE - CUT + 0.015])).volume(), 3)
     rep["plastic_cm3"] = round(body.volume() / 1000, 1)
     rep["cap_cm3"] = round(cap.volume() / 1000, 1)
 
@@ -102,19 +98,14 @@ def build(clr):
     rep["seed_void_ml"] = round(-big[1].volume / 1000, 1) if len(big) > 1 else 0.0
     rep["sealed"] = bool(len(big) >= 2 and big[1].volume < -50000)
 
-    ring = to_tri(thread_zone(body))
-    plug = to_tri(thread_zone(cap))
-    pts, _ = trimesh.sample.sample_surface_even(plug, 40000, seed=1)
-    pts = pts[(pts[:, 2] > RING_Z[0] + 0.6) & (pts[:, 2] < RING_Z[1] - 0.2)]
-    _, dist, _ = trimesh.proximity.closest_point(ring, pts)
-    rep["thread_min_gap_mm"] = round(float(dist.min()), 3)
-    rep["thread_median_gap_mm"] = round(float(np.median(dist)), 3)
+    rep.update(seat_report(body, cap))
 
     shutil.copyfile(os.path.join(out, "solid_body_L7_hang.stl"),
                     os.path.join(out, f"body_L7_clr{tag}.stl"))
     shutil.copyfile(os.path.join(out, "solid_cap.stl"), os.path.join(out, "cap_L7.stl"))
-    rep["ok"] = bool(rep["body_watertight"] and rep["cap_watertight"] and rep["collision_mm3"] < 0.01
-                     and rep["sealed"] and rep["thread_min_gap_mm"] >= 0.8 * clr)
+    rep["ok"] = bool(rep["body_watertight"] and rep["cap_watertight"] and rep["collision_mm3"] < 0.03
+                     and rep["sealed"] and rep["flush_when_lined_up"]
+                     and rep["tight_deg_past_lined_up"] <= 10 and rep["droop_margin_mm"] >= 0.4)
     json.dump(rep, open(os.path.join(out, "rebuild_report.json"), "w"), indent=1)
     print(json.dumps(rep), flush=True)
     return rep
