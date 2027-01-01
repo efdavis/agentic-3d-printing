@@ -19,7 +19,8 @@ nothing but the loose thread held it upright. That feeder is gone, so both halve
     cap ended a quarter turn off. Now both ways end lined up. Ridges are larger, same 12 mm lead.
   * The ledge touches only along its outer RIM_W; the rest sits RELIEF higher, so support marks near
     the threads can't hold the cap up. The plug's nose is chamfered against first-layer squish.
-The fill throat keeps its size (O19.3 unscaled). No new overhang is flatter than 45 deg.
+The fill throat keeps its size (O19.3 unscaled). Nothing in the tower's joint is flatter than 45 deg;
+mid_air() checks that layer by layer, because the first test print (2026-12-31) broke that rule.
 """
 import sys
 
@@ -45,6 +46,7 @@ Z_NOSE, Z_LOW, Z_THR, Z_UP = 142.75, 144.75, 145.11, 148.90   # nose; top of low
 DROP_LOW, DROP_UP = 0.45, 0.28                   # the cap's 45 deg steps sit this far above the tower's
 MOUTH, NOSE, FILLET = 0.45, 0.45, 0.05           # chamfers: tower mouth, plug nose; under the ledge
 RIM_W, RELIEF, CUT = 2.2, 0.3, 0.02
+CONE_R, CONE_SLOPE = 19.5, 0.9                    # cavity ceiling: reaches the corners; mm out per mm down
 HOLE_R, HOLE_TOP = 2.0, 155.75                   # core hole the old plug left in the crown
 N_T, DZ = 1080, 0.08
 
@@ -135,8 +137,17 @@ def main_part(man, lost=0.01):
 def new_body(body, scale=SCALE):
     """Fill the old thread and cut the new bore. The filler stays inside the old ring (O26.6)."""
     fill = slab(RING_BOT + 0.02, SEAM, 12.4)
+    # Ceiling of the seed cavity: a cone that closes in at 48 deg all the way to the lower land. The old
+    # funnel stops at r 10.99; the first joint test (2026-12-31) ran a flat ring from there to r 9.66,
+    # so its four innermost loops were printed in mid-air and hung down as strings in the bore.
+    z_low = RING_BOT - (CONE_R - R_LOW) / CONE_SLOPE
+    block = Manifold.cube([2 * 13.3, 2 * 15.2, RING_BOT + 0.1 - z_low]).translate([SHAFT_C[0] - 13.3, -15.2, z_low])
+    r_at = lambda z: R_LOW + (RING_BOT - z) * CONE_SLOPE
+    cone = Manifold.revolve(CrossSection([[(0, z_low - 1), (r_at(z_low - 1), z_low - 1), (R_LOW, RING_BOT), (R_LOW, RING_BOT + 1),
+                                           (0, RING_BOT + 1)]]), 256).translate([*SHAFT_C, 0])
+    ceiling = block - cone
     rim = body.slice(SEAM - 0.4).offset(-0.5).extrude(0.4).translate([0, 0, SEAM - 0.4])   # was 0.15 low in places
-    return main_part((body + fill + rim) - solid(lambda t, z: female(t, z, scale), RING_BOT - 0.5, SEAM + 0.5))
+    return main_part((body + fill + rim + ceiling) - solid(lambda t, z: female(t, z, scale), RING_BOT - 0.5, SEAM + 0.5))
 
 
 def new_cap(cap, lock=LOCK_DEG, scale=SCALE):
@@ -148,6 +159,26 @@ def new_cap(cap, lock=LOCK_DEG, scale=SCALE):
     pocket = (outline.offset(-RIM_W) - keep).extrude(RELIEF + 1.0).translate([0, 0, SEAM - 1.0])
     plug = solid(lambda t, z: male(t, z, lock, scale), Z_NOSE, SEAM + RELIEF + 0.3)
     return main_part((crown - pocket) + hole + plug)
+
+
+def mid_air(man, scale=SCALE, layer=0.16, first=0.2, min_mm2=1.0):
+    """Plastic that would be printed with nothing under it: [(z, mm2, how far it reaches)], printed mm.
+    Slices like the printer does; anything more than 0.25 mm past the layer below counts. Flat areas
+    that are meant to sit on supports (the cap's ledge) show up too."""
+    man = man.scale([scale] * 3)
+    z, top, prev, found = man.bounding_box()[2], man.bounding_box()[5], None, []
+    while z < top - 1e-6:
+        t = layer if prev is not None else first
+        now = man.slice(z + t / 2)
+        if prev is not None:
+            for p in (now - prev.offset(0.25)).offset(-0.03).offset(0.03).decompose():
+                if p.area() > min_mm2:
+                    reach = 0.3
+                    while not (p - prev.offset(reach)).is_empty() and reach < 10:
+                        reach += 0.1
+                    found.append((round(z / scale, 2), round(p.area(), 1), round(reach, 1)))
+        prev, z = now, z + t
+    return found
 
 
 def fit(lock=LOCK_DEG, scale=SCALE, extra=0.0):
@@ -188,5 +219,7 @@ if __name__ == "__main__":
     c = to_tri(new_cap(to_man(trimesh.load("solid_cap.stl")), lock, scale))
     for name, m in (("body", b), ("cap", c)):
         assert m.is_watertight and len(m.split(only_watertight=False)) == 1, f"{name}: not one closed body"
+    loose = mid_air(to_man(b).trim_by_plane([0, 0, 1], 120.0), scale)
+    assert not loose, f"tower prints in mid-air near the joint: {loose}"
     b.export("solid_body_L7_hang.stl"); c.export("solid_cap.stl")
     print(f"joint for {scale * 100:.0f}%: tight {lock:g} deg past lined-up, {fit(lock, scale)}")

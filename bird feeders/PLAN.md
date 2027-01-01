@@ -2,6 +2,17 @@
 
 ## STATUS (evergreen — read this first if resuming in a new session)
 
+> **2027-01-01 (session 7): JOINT TEST, FIRST TRY: CAPS GOOD, BASE BAD — REPRINT THE BASE ONLY.**
+> Eric: caps 1 and 2 printed cleanly and the PLA snapped off; the tower-top base had circular strings
+> inside, so neither cap went all the way on. Fit still untested. Cause: the new joint closed the bore
+> to r 9.66 with a flat ring, 1.7 mm (printed) wide, over nothing: layer 11's four inner loops were
+> printed in mid-air. The old tower did not have this (its thread faded in there). Supports were off for
+> the base on purpose, because the real tower can't have any there, so the full feeder would have failed
+> the same way. Fixed in `phase_joint_L7.py`: the cavity ceiling is now a 48 deg cone right up to the
+> bore; mating surfaces unchanged, so both printed caps still fit. `mid_air()` slices the part and
+> stops the build if any layer near the joint has nothing under it. Base-only file: `joint_test_L7.py
+> --base-only` (now marked TOP). Peel the caps' brim ring off before testing: it is wider than the bore.
+>
 > **2026-12-31 (session 7): NEW CROWN JOINT — AWAITING A SMALL JOINT TEST PRINT, then the full 128% feeder.**
 > Eric on the 128% print (0.16 layers): the cap stopped with a gap (his guess 1-2 mm) and toggled even
 > when lined up. Cause: male and female threads were drawn in phase, so lined-up the cap was 17.5 deg

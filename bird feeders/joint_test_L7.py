@@ -1,6 +1,7 @@
 """Small print that proves the crown joint (phase_joint_L7.py) before a 15 h feeder (2026-12-31).
 
-    python3 joint_test_L7.py TEMPLATE.3mf BUILD_DIR OUT.3mf [SCALE]
+    python3 joint_test_L7.py [--base-only] TEMPLATE.3mf BUILD_DIR OUT.3mf [SCALE]
+--base-only prints just the tower slice, for caps that are already printed.
 One slice of the real tower (its top ~10 mm) and two slices of the real cap (plug + 3.5 mm of
 crown), numbered 1 and 2, at the size, layer height, filament and supports of the feeder itself.
 They differ only in LOCKS: how far past lined-up the thread goes tight in the ideal model. Print
@@ -39,10 +40,25 @@ def digit(text, scale):
     return cs.translate([J.SHAFT_C[0] - (x0 + x1) / 2, -(y0 + y1) / 2])
 
 
+def mark_top(tower, scale):
+    """TOP sunk 0.5 mm into the rim on both long sides, so nobody has to guess which way up it goes."""
+    path = TextPath((0, 0), "TOP", size=5.4 / 0.73 / scale, prop=FontProperties(family="DejaVu Sans", weight="bold"))
+    cs = CrossSection([np.asarray(p[:-1], float)[::-1] for p in path.to_polygons()])
+    x0, y0, x1, y1 = cs.bounds()
+    word = cs.translate([-(x0 + x1) / 2, 12.0 - y0]).extrude(2.0).translate([0, 0, J.SEAM - 0.5 / scale])
+    assert 12.0 + y1 - y0 < 16.5
+    for a in (0, 180):
+        tower = tower - word.rotate([0, 0, a]).translate([*J.SHAFT_C, 0])
+    return J.main_part(tower)
+
+
 def pieces(build_dir, scale):
     body = J.to_man(trimesh.load(next(iter(sorted(Path(build_dir).glob("body_L7_clr*.stl"))))))
     cap = J.to_man(trimesh.load(Path(build_dir) / "cap_L7.stl"))
     tower = J.main_part(J.new_body(body, scale) - J.slab(-10, Z_CUT), lost=5.0)
+    loose = J.mid_air(tower, scale)
+    assert not loose, f"tower slice prints in mid-air: {loose}"
+    tower = mark_top(tower, scale)
     top = J.SEAM + CROWN
     caps = []
     for n, lock in enumerate(LOCKS, 1):
@@ -52,11 +68,13 @@ def pieces(build_dir, scale):
 
 
 if __name__ == "__main__":
-    tpl, build_dir, out, *rest = sys.argv[1:]
+    base_only = "--base-only" in sys.argv
+    tpl, build_dir, out, *rest = [a for a in sys.argv[1:] if a != "--base-only"]
     scale = float(rest[0]) if rest else J.SCALE
     tower, caps = pieces(build_dir, scale)
     plate = []
-    for dx, name, man in zip((-52, 0, 52), ["tower top", "cap 1", "cap 2"], [tower, *caps]):
+    caps = [] if base_only else caps
+    for dx, name, man in zip((0,) if base_only else (-52, 0, 52), ["tower top", "cap 1", "cap 2"], [tower, *caps]):
         m = J.to_tri(man)
         m.apply_translation([-J.SHAFT_C[0], 0, -m.bounds[0, 2]])
         m.apply_scale(scale)
