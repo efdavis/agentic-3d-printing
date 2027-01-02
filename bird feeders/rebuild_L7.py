@@ -1,6 +1,6 @@
 """One-command level-7 rebuild.
 
-    python3 rebuild_L7.py [LOCK_DEG] [SCALE]      # default 7 deg, 1.28
+    python3 rebuild_L7.py [LOCK_DEG] [SCALE]      # default 2 deg, 1.28
 
 SCALE is the size it will be PRINTED at. The crown joint's clearances are in printed mm, so each
 print size needs its own build. LOCK_DEG is the winner of the joint test print (joint_test_L7.py).

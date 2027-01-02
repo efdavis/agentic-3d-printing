@@ -13,8 +13,12 @@ nothing but the loose thread held it upright. That feeder is gone, so both halve
     processor lid, 2026-12-16). They squash to size, so two rings ~9 mm apart hold the cap upright
     whatever the thread's looseness. They only touch in the last ~quarter turn.
   * THREAD IN STEP WITH THE FACADE. Tight comes LOCK_DEG after lined-up in the ideal model. Every
-    0.05 mm of extra plastic per surface makes that ~3 deg earlier, so the right number has to be
-    read off a printed test: joint_test_L7.py prints three.
+    0.05 mm of extra plastic per surface makes that ~3.3 deg earlier; wear makes it later by as much.
+    Printed test (joint_test_L7.py, 2027-01-01): lock 5 went tight ~5 deg past and lock 10 ~10 deg
+    past (by eye), no rocking, so this printer adds next to nothing and the number can be used as
+    drawn. 2 = just past lined-up: 0 risks a cap that stops short of lined-up, which can't be fixed by
+    hand, while every degree past only leaves 0.04 mm of lift. The seat prints at the same height
+    within its layer on the test and on the feeder (+0.04 mm), so the test carries over.
   * TWO starts, not four. The seam is a rectangle (30.1 x 33.9), so 2 of the old 4 ways to start the
     cap ended a quarter turn off. Now both ways end lined up. Ridges are larger, same 12 mm lead.
   * The ledge touches only along its outer RIM_W; the rest sits RELIEF higher, so support marks near
@@ -30,7 +34,7 @@ from manifold3d import CrossSection, Manifold, Mesh as MMesh
 
 SHAFT_C = (-1.06, 0.0)
 SEAM, LEDGE, RING_BOT = 152.25, 152.45, 143.25   # tower rim; ledge as drawn in the old cap; ring underside
-LOCK_DEG, SCALE = 7.0, 1.28
+LOCK_DEG, SCALE = 2.0, 1.28
 LEAD, STARTS, DEPTH = 12.0, 2, 0.9               # mm per turn; ridge height
 CREST = 0.5                                      # half-width of the male ridge's crest; flanks 45 deg
 # printed mm
