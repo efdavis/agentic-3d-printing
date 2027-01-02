@@ -2,10 +2,11 @@
 
 ## STATUS (evergreen — read this first if resuming in a new session)
 
-> **2027-01-01 evening (session 7): JOINT TEST PASSED SO FAR — LOCK SET TO 2 DEG, FULL 128% FILE BUILT, NOT PRINTED.**
+> **2027-01-01 evening (session 7): JOINT TEST PASSED, LOCK SET TO 2 DEG, FULL 128% FEEDER SENT TO THE PRINTER.**
 > Eric on the reprinted base: cap 1 (lock 5) goes ~5 deg past lined-up, cap 2 (lock 10) ~10 deg (both by
 > eye); cap 1 doesn't rock and is tight. So the printer adds next to nothing and LOCK_DEG is used as drawn.
-> STILL OPEN: does the gap close all the way round? Don't send the feeder before he says so.
+> Cap 1 has no gap. Sent 10:46 PM ET: 282 g, 15h30m, translucent Polymaker PETG (not the gray PETG the
+> joint was tested in), matte PLA under the cap only. NEXT: ask whether the cap closes, lines up and sits still.
 > LOCK_DEG = 2 (rebuild: ALL OK, lift at lined-up 0.08 mm against 0.76 mm on the old feeder). Not 0:
 > a cap that stops short can't be fixed by hand. Wear (his question): 0.05 mm off each thread face moves
 > tight ~3.3 deg later; once the crush ribs are worn smooth, the thread still holds the ledge down to
